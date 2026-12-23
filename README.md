@@ -18,6 +18,15 @@ The menu flow includes:
 
 The controller passes a `WorldSettings` snapshot to `Host.startWorld(...)`. The host must implement the actual world loading/generation behavior for each `WorldType`; this class defines the menu choices and settings but does not itself implement infinite terrain generation.
 
+
+### Compact Bedrock-inspired storage
+
+The preferred storage implementation is `RubyDungBedrockWorldStore.java`. It uses LevelDB (via the pure-Java iq80 implementation) to store a compact RubyDung-specific world snapshot in a database directory under each save. This follows Bedrock's broad database-backed approach, but it is **not compatible with Minecraft Bedrock save files**. The LevelDB dependency is declared in `pom.xml`.
+
+The store supports create/list/load/save/rename/delete and stores world metadata separately from the LevelDB data. It currently stores a snapshot of block coordinates/IDs and player position/rotation as one versioned value. A future chunk-key layout can make updates more granular as the world engine grows. The existing `RubyDungWorldStore` binary-file class remains as the initial storage prototype; new integration should use `RubyDungBedrockWorldStore`.
+
+The actual game adapter still needs to translate RubyDung's live level and player state into the snapshot model. The save API is not yet connected to the title screen or original game loop, and no runtime build/test has been performed yet.
+
 ### Integration boundary
 
 Create a `RubyDungTitleScreen` and call `render(host)` while the game's render context is active. Implement `RubyDungTitleScreen.Host` to draw text/buttons, collect input, open options, start the selected world, and quit. This adapter boundary is intentional: the repository currently has no game bootstrap or screen hook, so the controller is not yet automatically displayed by the original JAR.
