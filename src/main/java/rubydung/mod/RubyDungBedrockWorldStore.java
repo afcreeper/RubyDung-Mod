@@ -106,7 +106,7 @@ public final class RubyDungBedrockWorldStore {
     public void save(String id, RubyDungWorldStore.WorldData data) throws IOException {
         validateData(data);
         Path dir = folder(id);
-        try (DB db = open(id, false); WriteBatch batch = db.createWriteBatch()) {
+        try (DB db = open(id, true); WriteBatch batch = db.createWriteBatch()) {
             batch.put(DATA_KEY, encode(data));
             db.write(batch);
         }
