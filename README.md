@@ -1,6 +1,26 @@
 # RubyDung-Mod
 
-RubyDung-Mod is the gameplay-modification project for the original RubyDung / rd-132211 prototype. The original game JAR is treated as an input and must not be modified.
+RubyDung-Mod is the gameplay-modification project for the original RubyDung / rd-132211 prototype. The original game JAR is treated as an input and must not be modified. This project is separate from Vintage.
+
+## Title screen and world setup
+
+`src/main/java/rubydung/mod/RubyDungTitleScreen.java` contains the title-screen controller and world-creation settings.
+
+The menu flow includes:
+
+- **Play** opens world selection.
+- **Classic** selects the original RubyDung world.
+- **Default** selects an infinite generated world.
+- **Flat** selects an infinite flat world.
+- **Customize** lets the host edit the world name, seed behavior, seed value, and flat-layer count.
+- **Options** delegates to the host's options screen.
+- **Quit** delegates shutdown to the host.
+
+The controller passes a `WorldSettings` snapshot to `Host.startWorld(...)`. The host must implement the actual world loading/generation behavior for each `WorldType`; this class defines the menu choices and settings but does not itself implement infinite terrain generation.
+
+### Integration boundary
+
+Create a `RubyDungTitleScreen` and call `render(host)` while the game's render context is active. Implement `RubyDungTitleScreen.Host` to draw text/buttons, collect input, open options, start the selected world, and quit. This adapter boundary is intentional: the repository currently has no game bootstrap or screen hook, so the controller is not yet automatically displayed by the original JAR.
 
 ## Independent interaction layer
 
@@ -31,8 +51,13 @@ Placement currently uses the original grass tile ID; there is no hotbar,
 inventory, item selection, or custom block registry integration yet. The
 target-face value is provisional, and mouse mapping depends on the launcher.
 
-The implementation uses reflection for LWJGL and game access so the source can
+The interaction implementation uses reflection for LWJGL and game access so the source can
 be compiled without bundling the original game classes or LWJGL. At runtime it
 expects the original rd-132211 class names and fields, and an active LWJGL 2
-input / OpenGL environment. It has not yet been built or runtime-tested in
-this repository.
+input / OpenGL environment.
+
+## Build and testing status
+
+The repository does not yet include a build configuration or automatic game
+integration. Neither the interaction layer nor the title-screen controller
+has been built or runtime-tested in this repository.
