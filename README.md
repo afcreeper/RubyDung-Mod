@@ -22,6 +22,13 @@ The controller passes a `WorldSettings` snapshot to `Host.startWorld(...)`. The 
 
 Create a `RubyDungTitleScreen` and call `render(host)` while the game's render context is active. Implement `RubyDungTitleScreen.Host` to draw text/buttons, collect input, open options, start the selected world, and quit. This adapter boundary is intentional: the repository currently has no game bootstrap or screen hook, so the controller is not yet automatically displayed by the original JAR.
 
+
+### World saving and loading API
+
+`src/main/java/rubydung/mod/RubyDungWorldStore.java` adds a versioned save store. Construct it with the game's data directory; saves are placed in its `saves/` subdirectory. It supports creating, listing, loading, saving, renaming, and deleting worlds by stable ID. Each save has metadata in `world.properties` and a versioned `world.dat` snapshot. Writes use temporary files and replace the destination after the write completes.
+
+The storage API uses a game-independent `WorldData` snapshot containing block coordinates/IDs and player position/rotation. A game adapter must convert the real RubyDung level to and from this snapshot. The original prototype's level internals are not wired in yet, so this commit provides persistence infrastructure—not automatic in-game save/load, an integrated world list screen, or infinite terrain generation. The Classic/Default/Flat generation implementations still belong to the host adapter.
+
 ## Independent interaction layer
 
 The first interaction implementation lives in
