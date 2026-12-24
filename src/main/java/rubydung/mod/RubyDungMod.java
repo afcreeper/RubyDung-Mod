@@ -161,6 +161,8 @@ public final class RubyDungMod implements VintageMod {
         // Public IDs are decimal strings; storage IDs remain byte-sized for the prototype.
         blockRegistry.registerBlock("0000008", RubyDungBlockRenderer.ID_ROCK,
                 new VintageBlockDefinition("rubydung:rock", "Rock", 1.5f, "blocks/stone.png"));
+        blockRegistry.registerBlock("0000004", RubyDungBlockRenderer.ID_STONE,
+                new VintageBlockDefinition("rubydung:stone", "Stone", 1.5f, "blocks/stone.png"));
         blockRegistry.registerBlock("0000002", RubyDungBlockRenderer.ID_GRASS,
                 new VintageBlockDefinition("rubydung:grass", "Grass Block", 0.6f, "blocks/grass.png"));
         blockRegistry.registerBlock("0000003", RubyDungBlockRenderer.ID_DIRT,
@@ -169,7 +171,7 @@ public final class RubyDungMod implements VintageMod {
         VintageBlockDefinition cobble = new VintageBlockDefinition(
                 "rubydung:cobblestone", "Cobblestone", 2.0f, "blocks/cobblestone.png");
         cobble.setUsesCustomRenderer(true);
-        blockRegistry.registerBlock("0000004", RubyDungBlockRenderer.ID_COBBLESTONE, cobble);
+        blockRegistry.registerBlock("0000009", RubyDungBlockRenderer.ID_COBBLESTONE, cobble);
 
         VintageBlockDefinition planks = new VintageBlockDefinition(
                 "rubydung:planks", "Wood Planks", 2.0f, "blocks/planks.png");
