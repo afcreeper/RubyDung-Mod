@@ -35,6 +35,7 @@ public final class RubyDungMod implements VintageMod {
     private RubyDungInventoryScreen inventoryScreen;
     private final RubyDungInventory inventory = new RubyDungInventory();
     private final RubyDungBlockRenderer blockRenderer = new RubyDungBlockRenderer();
+    private final RubyDungDroppedItemManager droppedItems = new RubyDungDroppedItemManager();
     private String activeWorldId;
 
     private boolean wasMenuDown;
@@ -87,6 +88,7 @@ public final class RubyDungMod implements VintageMod {
             public void handle(Object data) {
                 if (context.hasWorld() && context.hasPlayer()) {
                     blockRenderer.renderCustomBlocks(context.world(), context.player());
+                    droppedItems.render(context.player());
                 }
             }
         });
@@ -117,6 +119,7 @@ public final class RubyDungMod implements VintageMod {
         context.on("world.created", new VintageEventListener() {
             public void handle(Object data) {
                 RubyDungInteraction.reset();
+                droppedItems.clear();
                 resetInputState();
                 if (context.hasWorld()) {
                     blockRenderer.rebuildIndex(context.world());
@@ -128,6 +131,7 @@ public final class RubyDungMod implements VintageMod {
             public void handle(Object data) {
                 saveActiveWorld();
                 RubyDungInteraction.reset();
+                droppedItems.clear();
                 resetInputState();
                 blockRenderer.clear();
                 activeWorldId = null;
@@ -268,7 +272,8 @@ public final class RubyDungMod implements VintageMod {
         }
 
         if (context.hasWorld() && context.hasPlayer()) {
-            RubyDungInteraction.tick(context.world(), context.player(), context.input(), inventory, blockRenderer);
+            RubyDungInteraction.tick(context.world(), context.player(), context.input(), inventory, blockRenderer, droppedItems);
+            droppedItems.tick(context.world(), context.player(), inventory);
             syncHeldSelection();
         }
     }
@@ -355,6 +360,7 @@ public final class RubyDungMod implements VintageMod {
     void onWorldCreatedInStore(String worldId, VintageWorldAccess world) {
         this.activeWorldId = worldId;
         blockRenderer.rebuildIndex(world);
+        droppedItems.clear();
         RubyDungInteraction.reset();
         resetInputState();
     }
@@ -362,6 +368,16 @@ public final class RubyDungMod implements VintageMod {
     void onWorldLoadedFromStore(String worldId, VintageWorldAccess world) {
         this.activeWorldId = worldId;
         blockRenderer.rebuildIndex(world);
+        droppedItems.clear();
+        try {
+            byte[] rawDroppedItems = worldStore.loadDroppedItems(worldId);
+            if (rawDroppedItems != null && !droppedItems.decode(rawDroppedItems, inventory)) {
+                droppedItems.clear();
+                context.log("Saved dropped items were invalid/corrupted; discarded them.");
+            }
+        } catch (IOException ex) {
+            context.log("Could not load dropped items for " + worldId + ": " + ex.getMessage());
+        }
         try {
             byte[] rawInv = worldStore.loadInventory(worldId);
             if (rawInv == null || !inventory.decode(rawInv)) {
@@ -390,7 +406,8 @@ public final class RubyDungMod implements VintageMod {
             VintagePlayerAccess player = context.hasPlayer() ? context.player() : null;
             RubyDungWorldStore.WorldData data = RubyDungWorldGenerator.captureWorldData(world, player);
             byte[] invBytes = inventory.encode();
-            worldStore.save(activeWorldId, data, invBytes);
+            byte[] droppedBytes = droppedItems.encode();
+            worldStore.save(activeWorldId, data, invBytes, droppedBytes);
             return true;
         } catch (IOException ex) {
             context.log("Failed to save world " + activeWorldId + ": " + ex.getMessage());
