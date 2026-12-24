@@ -92,6 +92,15 @@ public final class RubyDungInteraction {
                                        int x, int y, int z, int face,
                                        RubyDungInventory inventory,
                                        RubyDungBlockRenderer blockRenderer) {
+        return breakBlockAt(world, player, x, y, z, face, inventory, blockRenderer, null);
+    }
+
+    public static boolean breakBlockAt(vintage.api.VintageWorldAccess world,
+                                       vintage.api.VintagePlayerAccess player,
+                                       int x, int y, int z, int face,
+                                       RubyDungInventory inventory,
+                                       RubyDungBlockRenderer blockRenderer,
+                                       RubyDungDroppedItemManager droppedItems) {
         if (world == null || !inBounds(world, x, y, z)) return false;
         int targetId = world.getBlockId(x, y, z);
         if (targetId == 0) return false;
@@ -110,7 +119,12 @@ public final class RubyDungInteraction {
             blockRenderer.onBlockChanged(x, y, z, 0);
         }
         if (inventory != null && inventory.isValidItemId(targetId)) {
-            inventory.add(targetId, 1);
+            int leftover = inventory.add(targetId, 1);
+            if (leftover > 0 && droppedItems != null) {
+                droppedItems.spawn(targetId, leftover, x + 0.5, y + 0.25, z + 0.5);
+            }
+        } else if (droppedItems != null) {
+            droppedItems.spawn(targetId, 1, x + 0.5, y + 0.25, z + 0.5);
         }
         return true;
     }
