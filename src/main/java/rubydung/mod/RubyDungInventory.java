@@ -72,13 +72,14 @@ public final class RubyDungInventory {
     }
 
     private void registerDefaultCatalog() {
-        registerItem(1, "Stone", 64, true);
-        registerItem(2, "Grass", 64, true);
+        registerItem(RubyDungBlockRenderer.ID_ROCK, "Rock", 64, true);
+        registerItem(RubyDungBlockRenderer.ID_GRASS, "Grass Block", 64, true);
         registerItem(3, "Dirt", 64, true);
         registerItem(4, "Cobblestone", 64, true);
         registerItem(5, "Wood Planks", 64, true);
         registerItem(6, "Sapling", 64, true);
         registerItem(7, "Ruby Block", 64, true);
+        registerItem(RubyDungBlockRenderer.ID_STONE, "Stone", 64, true);
         registerItem(101, "Pickaxe", 1, false);
         registerItem(102, "Shovel", 1, false);
     }
@@ -167,8 +168,8 @@ public final class RubyDungInventory {
 
     public void giveStarterItems() {
         clear();
-        setSlot(0, 1, 64);   // Stone
-        setSlot(1, 2, 64);   // Grass
+        setSlot(0, RubyDungBlockRenderer.ID_ROCK, 64); // Original RubyDung Rock
+        setSlot(1, RubyDungBlockRenderer.ID_GRASS, 64); // Grass Block
         setSlot(2, 3, 64);   // Dirt
         setSlot(3, 4, 64);   // Cobblestone
         setSlot(4, 5, 64);   // Wood Planks
@@ -176,6 +177,7 @@ public final class RubyDungInventory {
         setSlot(6, 7, 16);   // Ruby Block (new custom block)
         setSlot(7, 101, 1);  // Pickaxe
         setSlot(8, 102, 1);  // Shovel
+        setSlot(9, RubyDungBlockRenderer.ID_STONE, 64); // New Stone block
         selectedSlot = 6;    // Start holding Ruby Block for easy first-test visibility
     }
 
