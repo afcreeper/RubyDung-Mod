@@ -27,6 +27,7 @@ import java.util.UUID;
 public final class RubyDungBedrockWorldStore {
     private static final byte[] DATA_KEY = bytes("rubydung:world:data");
     private static final byte[] INVENTORY_KEY = bytes("rubydung:world:inventory");
+    private static final byte[] DROPPED_ITEMS_KEY = bytes("rubydung:world:dropped_items");
     private static final int DATA_VERSION = 1;
     private static final int MAX_BLOCKS = 4_000_000;
 
@@ -127,7 +128,18 @@ public final class RubyDungBedrockWorldStore {
         }
     }
 
+    /** Returns serialized dropped-item entities, or null for legacy saves. */
+    public byte[] loadDroppedItems(String id) throws IOException {
+        Path dir = folder(id);
+        Properties p = readMetadata(dir);
+        if (!id.equals(p.getProperty("id"))) throw new IOException("World metadata ID mismatch for " + id);
+        try (DB db = open(id, false)) {
+            return db.get(DROPPED_ITEMS_KEY);
+        }
+    }
+
     public void save(String id, RubyDungWorldStore.WorldData data) throws IOException {
+
         save(id, data, null);
     }
 
