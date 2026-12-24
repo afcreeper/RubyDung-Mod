@@ -16,7 +16,9 @@ import java.util.List;
 /** Mod-owned dropped item entities: simulation, pickup, rendering and save data. */
 public final class RubyDungDroppedItemManager {
     private static final int MAGIC = 0x52444449; // RDDI
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    public static final int TICKS_PER_SECOND = 20;
+    public static final int DESPAWN_TICKS = 5 * 60 * TICKS_PER_SECOND;
     private static final int MAX_ITEMS = 10000;
     private static final double PICKUP_RADIUS_SQ = 1.65 * 1.65;
     private final List<DroppedItem> items = new ArrayList<DroppedItem>();
@@ -26,6 +28,7 @@ public final class RubyDungDroppedItemManager {
         public final long id;
         public final int itemId;
         public int count;
+        public int ageTicks;
         public double x, y, z, vx, vy, vz;
         private DroppedItem(long id, int itemId, int count, double x, double y, double z,
                             double vx, double vy, double vz) {
@@ -45,17 +48,18 @@ public final class RubyDungDroppedItemManager {
             long id = nextId++;
             double angle = (id * 2.399963229728653);
             items.add(new DroppedItem(id, itemId, stack, x, y, z,
-                    Math.cos(angle) * 0.035, 0.08, Math.sin(angle) * 0.035));
+                    Math.cos(angle) * 0.055, 0.11, Math.sin(angle) * 0.055));
             remaining -= stack;
         }
     }
 
     public synchronized void tick(VintageWorldAccess world, VintagePlayerAccess player,
                                   RubyDungInventory inventory) {
-        if (world == null || player == null || inventory == null) return;
+        if (world == null) return;
         Iterator<DroppedItem> it = items.iterator();
         while (it.hasNext()) {
             DroppedItem item = it.next();
+            if (++item.ageTicks >= DESPAWN_TICKS) { it.remove(); continue; }
             item.vy = Math.max(-0.35, item.vy - 0.04);
             double nx=item.x+item.vx, ny=item.y+item.vy, nz=item.z+item.vz;
             if (blocked(world, nx, ny, nz)) {
@@ -71,12 +75,14 @@ public final class RubyDungDroppedItemManager {
             item.vx *= 0.91; item.vz *= 0.91;
             if (Math.abs(item.vx)+Math.abs(item.vz) < 0.002) { item.vx=0; item.vz=0; }
 
-            double dx=item.x-player.getX(), dy=(item.y+0.15)-(player.getY()+0.8), dz=item.z-player.getZ();
-            if (dx*dx+dy*dy+dz*dz <= PICKUP_RADIUS_SQ) {
+            if (player != null && inventory != null) {
+                double dx=item.x-player.getX(), dy=(item.y+0.15)-(player.getY()+0.8), dz=item.z-player.getZ();
+                if (dx*dx+dy*dy+dz*dz <= PICKUP_RADIUS_SQ) {
                 int leftover = inventory.add(item.itemId, item.count);
                 int collected = item.count-leftover;
                 item.count=leftover;
                 if (collected > 0 && leftover == 0) it.remove();
+                }
             }
         }
     }
@@ -105,7 +111,7 @@ public final class RubyDungDroppedItemManager {
                     call(gl,"glTranslated",new Class<?>[]{double.class,double.class,double.class},
                             Double.valueOf(item.x),Double.valueOf(item.y+0.18),Double.valueOf(item.z));
                     call(gl,"glRotatef",new Class<?>[]{float.class,float.class,float.class,float.class},
-                            Float.valueOf((float)((item.id*7L)%360)),Float.valueOf(0),Float.valueOf(1),Float.valueOf(0));
+                            Float.valueOf((float)((item.id*7L + item.ageTicks*3L)%360)),Float.valueOf(0),Float.valueOf(1),Float.valueOf(0));
                     call(gl,"glColor3f",new Class<?>[]{float.class,float.class,float.class},
                             Float.valueOf(r),Float.valueOf(g),Float.valueOf(b));
                     call(gl,"glBegin",new Class<?>[]{int.class},Integer.valueOf(0x0007));
@@ -130,7 +136,7 @@ public final class RubyDungDroppedItemManager {
         DataOutputStream out=new DataOutputStream(bytes);
         out.writeInt(MAGIC); out.writeInt(VERSION); out.writeInt(items.size());
         for (DroppedItem i:items) {
-            out.writeLong(i.id); out.writeInt(i.itemId); out.writeInt(i.count);
+            out.writeLong(i.id); out.writeInt(i.itemId); out.writeInt(i.count); out.writeInt(i.ageTicks);
             out.writeDouble(i.x); out.writeDouble(i.y); out.writeDouble(i.z);
             out.writeDouble(i.vx); out.writeDouble(i.vy); out.writeDouble(i.vz);
         }
@@ -142,18 +148,23 @@ public final class RubyDungDroppedItemManager {
         if (raw.length<12) return false;
         try {
             DataInputStream in=new DataInputStream(new ByteArrayInputStream(raw));
-            if(in.readInt()!=MAGIC || in.readInt()!=VERSION) return false;
+            if(in.readInt()!=MAGIC) return false;
+            int version=in.readInt();
+            if(version<1 || version>VERSION) return false;
             int count=in.readInt();
             if(count<0 || count>MAX_ITEMS) return false;
             List<DroppedItem> parsed=new ArrayList<DroppedItem>(count);
             long maxId=0;
             for(int n=0;n<count;n++) {
                 long id=in.readLong(); int itemId=in.readInt(), qty=in.readInt();
+                int ageTicks=version>=2 ? in.readInt() : 0;
                 double x=in.readDouble(), y=in.readDouble(), z=in.readDouble();
                 double vx=in.readDouble(), vy=in.readDouble(), vz=in.readDouble();
-                if(id<=0 || !inventory.isValidItemId(itemId) || qty<1 || qty>64
+                if(id<=0 || !inventory.isValidItemId(itemId) || qty<1 || qty>64 || ageTicks<0 || ageTicks>=DESPAWN_TICKS
                         || !finite(x)||!finite(y)||!finite(z)||!finite(vx)||!finite(vy)||!finite(vz)) return false;
-                parsed.add(new DroppedItem(id,itemId,qty,x,y,z,vx,vy,vz));
+                DroppedItem parsedItem=new DroppedItem(id,itemId,qty,x,y,z,vx,vy,vz);
+                parsedItem.ageTicks=ageTicks;
+                parsed.add(parsedItem);
                 maxId=Math.max(maxId,id);
             }
             if(in.available()!=0) return false;
