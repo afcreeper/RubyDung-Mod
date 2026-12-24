@@ -366,6 +366,24 @@ public final class RubyDungMod implements VintageMod {
         return blockRegistry;
     }
 
+    /**
+     * Registers a mod block using a seven-or-more-digit logical ID. The
+     * registry allocates a free byte-sized storage slot for the original game.
+     */
+    public int registerBlock(String logicalId, VintageBlockDefinition definition) {
+        if (context == null) throw new IllegalStateException("RubyDung-Mod is not initialized");
+        int storageId = blockRegistry.registerBlock(logicalId, definition);
+        context.registry().registerBlock(definition, storageId);
+        return storageId;
+    }
+
+    /** Registers a mod block at an explicitly chosen, unused byte-sized storage slot. */
+    public void registerBlock(String logicalId, int storageId, VintageBlockDefinition definition) {
+        if (context == null) throw new IllegalStateException("RubyDung-Mod is not initialized");
+        blockRegistry.registerBlock(logicalId, storageId, definition);
+        context.registry().registerBlock(definition, storageId);
+    }
+
     public RubyDungBedrockWorldStore getWorldStore() {
         return worldStore;
     }
