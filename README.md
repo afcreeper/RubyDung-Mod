@@ -18,7 +18,7 @@ RubyDung-Mod is the gameplay-modification project for the original RubyDung / `r
 Build `vintage` first (`./build.sh` in `../vintage`), then build and test `RubyDung-Mod`:
 
 ```sh
-mvn -B test-compile package
+mvn -B clean test-compile package
 java -Drubydung.mod.jar=target/rubydung-mod-0.1.0.jar \
      -Dvintage.game.hook.jar=../vintage/build/vintage-game-hook.jar \
      -cp target/test-classes:target/rubydung-mod-0.1.0.jar:../vintage/build/vintage.jar \
@@ -27,7 +27,23 @@ java -Drubydung.mod.jar=target/rubydung-mod-0.1.0.jar \
 
 `maven-shade-plugin` bundles `org.iq80.leveldb` into `target/rubydung-mod-0.1.0.jar` while excluding `vintage:vintage-loader` so the Vintage API is never duplicated inside the mod JAR.
 
-## Prototype Limitations
+## Testing Status & Manual Testing
+
+- **Implemented and tested (headless):**
+  - JAR packaging (`META-INF/vintage.mod`, shaded `org.iq80.leveldb`, no bundled `vintage/` classes).
+  - Loading `RubyDungMod` through `VintageBootstrap` against `vintage-game-hook.jar` (which includes the original `Level.class` bytecode).
+  - Multi-ID `VintageWorldAccess` block reads/writes (`stone=1`, `grass=2`, `dirt=3`, etc.) and `RubyDungWorldGenerator` (`CLASSIC`, `DEFAULT`, `FLAT`).
+  - `RubyDungBedrockWorldStore` LevelDB persistence (create, list, load, save, rename, delete, and ignoring incomplete save directories).
+- **Implemented, not live-tested in this environment:**
+  - Live LWJGL 2 OpenGL rendering (`RubyDungScreenHost` menus, crosshair, hotbar, 5×7 bitmap font) and interactive mouse/keyboard gameplay loop.
+- **Manual testing procedure:**
+  1. Install Vintage using `vintage-installer-desktop.jar` against your original `rd-132211` JAR.
+  2. Copy `target/rubydung-mod-0.1.0.jar` into `<gameDir>/mods/`.
+  3. Grant permissions in `<gameDir>/config/vintage-permissions.properties`:
+     `rubydung=events,world,content,graphics,graphics.opengl,assets,input,ui,storage`
+  4. Launch the `Vintage` profile and verify the Title Screen, world creation/saving/loading, hotbar block switching (`1`–`6`), block breaking/placing, and `ESC` pause menu.
+
+## Planned / Incomplete & Prototype Limitations
 
 - `rd-132211` uses a fixed-size `Level` byte array rather than dynamic infinite chunks, so `CLASSIC`, `DEFAULT`, and `FLAT` populate the active `Level` dimensions.
 - Custom block textures registered in `VintageRegistry` are not automatically stitched into the prototype's `terrain.png` atlas; the prototype's `Chunk`/`Tile` renderer draws using its built-in tile IDs unless a custom render hook draws additional geometry.

@@ -72,6 +72,7 @@ public final class RubyDungBedrockWorldStore {
             for (Path dir : dirs) {
                 if (!Files.isDirectory(dir)) continue;
                 try {
+                    if (!Files.isDirectory(dir.resolve("db"))) continue;
                     Properties p = readMetadata(dir);
                     String id = p.getProperty("id");
                     if (!dir.getFileName().toString().equals(id)) continue;
@@ -95,7 +96,11 @@ public final class RubyDungBedrockWorldStore {
     }
 
     public RubyDungWorldStore.WorldData load(String id) throws IOException {
-        folder(id);
+        Path dir = folder(id);
+        Properties p = readMetadata(dir);
+        if (!id.equals(p.getProperty("id"))) {
+            throw new IOException("World metadata ID mismatch for " + id);
+        }
         try (DB db = open(id, false)) {
             byte[] raw = db.get(DATA_KEY);
             if (raw == null) throw new IOException("World data is missing");

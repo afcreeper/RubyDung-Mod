@@ -35,45 +35,95 @@ public final class RubyDungInteraction {
         return selectedTileId;
     }
 
+    public static void reset() {
+        currentTarget = null;
+        resetButtons();
+    }
+
     public static void tick(vintage.api.VintageWorldAccess world,
                             vintage.api.VintagePlayerAccess player,
                             vintage.api.VintageInput input) {
         if (world == null || player == null || input == null) {
-            currentTarget = null;
-            resetButtons();
+            reset();
             return;
         }
         try {
-            currentTarget = raycast(player.getHandle(), world.getHandle());
+            currentTarget = raycast(world, player.getHandle());
             boolean breakDown = input.isMouseButtonDown(0);
             boolean placeDown = input.isMouseButtonDown(1);
 
             if (currentTarget != null && breakDown && !wasBreakDown) {
-                int targetId = world.getBlockId(currentTarget.x, currentTarget.y, currentTarget.z);
-                interact(world.getHandle(), player.getHandle(), currentTarget);
-                if (!vintage.loader.VintageGameHooks.blockInteract(
-                        world.getHandle(), player.getHandle(), Integer.valueOf(targetId),
-                        currentTarget.x, currentTarget.y, currentTarget.z, currentTarget.face)) {
-                    world.setBlockId(currentTarget.x, currentTarget.y, currentTarget.z, 0);
+                if (inBounds(world, currentTarget.x, currentTarget.y, currentTarget.z)) {
+                    int targetId = world.getBlockId(currentTarget.x, currentTarget.y, currentTarget.z);
+                    if (targetId != 0) {
+                        interact(world.getHandle(), player.getHandle(), currentTarget);
+                        if (!vintage.loader.VintageGameHooks.blockInteract(
+                                world.getHandle(), player.getHandle(), Integer.valueOf(targetId),
+                                currentTarget.x, currentTarget.y, currentTarget.z, currentTarget.face)) {
+                            world.setBlockId(currentTarget.x, currentTarget.y, currentTarget.z, 0);
+                        }
+                    }
                 }
             }
             if (currentTarget != null && placeDown && !wasPlaceDown) {
                 int[] adjacent = currentTarget.adjacent;
-                if (adjacent != null && !world.isSolid(adjacent[0], adjacent[1], adjacent[2])
+                if (adjacent != null && inBounds(world, adjacent[0], adjacent[1], adjacent[2])
+                        && world.getBlockId(adjacent[0], adjacent[1], adjacent[2]) == 0
                         && !insidePlayer(player.getHandle(), adjacent[0], adjacent[1], adjacent[2])) {
                     int placeId = selectedTileId > 0 ? selectedTileId : grassId();
                     if (placeId > 0) {
                         interact(world.getHandle(), player.getHandle(), currentTarget);
-                        world.setBlockId(adjacent[0], adjacent[1], adjacent[2], placeId);
+                        if (!vintage.loader.VintageGameHooks.blockInteract(
+                                world.getHandle(), player.getHandle(), Integer.valueOf(placeId),
+                                adjacent[0], adjacent[1], adjacent[2], currentTarget.face)) {
+                            world.setBlockId(adjacent[0], adjacent[1], adjacent[2], placeId);
+                        }
                     }
                 }
             }
             wasBreakDown = breakDown;
             wasPlaceDown = placeDown;
         } catch (Throwable ex) {
-            currentTarget = null;
-            resetButtons();
+            reset();
+            if (!(ex instanceof ClassNotFoundException)) {
+                System.err.println("[RubyDung-Mod] Interaction tick failed: " + ex);
+            }
         }
+    }
+
+    private static boolean inBounds(vintage.api.VintageWorldAccess world, int x, int y, int z) {
+        int w = world.getWidth();
+        int h = world.getHeight();
+        int d = world.getDepth();
+        if (w <= 0 || h <= 0 || d <= 0) return true;
+        return x >= 0 && y >= 0 && z >= 0 && x < w && y < d && z < h;
+    }
+
+    private static Target raycast(vintage.api.VintageWorldAccess world, Object player) throws Exception {
+        double px = number(player, "x");
+        double py = number(player, "y") + 1.62;
+        double pz = number(player, "z");
+        double yaw = Math.toRadians(number(player, "yRot"));
+        double pitch = Math.toRadians(number(player, "xRot"));
+        double dx = -Math.sin(yaw) * Math.cos(pitch);
+        double dy = -Math.sin(pitch);
+        double dz = Math.cos(yaw) * Math.cos(pitch);
+
+        int lastX = floor(px), lastY = floor(py), lastZ = floor(pz);
+        int steps = (int) Math.ceil(REACH * 40.0);
+        for (int i = 1; i <= steps; i++) {
+            double distance = REACH * i / steps;
+            int x = floor(px + dx * distance);
+            int y = floor(py + dy * distance);
+            int z = floor(pz + dz * distance);
+            if (x != lastX || y != lastY || z != lastZ) {
+                if (inBounds(world, x, y, z) && world.getBlockId(x, y, z) != 0) {
+                    return new Target(x, y, z, new int[] { lastX, lastY, lastZ }, 1);
+                }
+                lastX = x; lastY = y; lastZ = z;
+            }
+        }
+        return null;
     }
 
     public static void render(vintage.api.VintageGraphics graphics) {

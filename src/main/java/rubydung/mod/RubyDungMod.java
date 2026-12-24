@@ -85,13 +85,37 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
+        context.on("world.created", new VintageEventListener() {
+            public void handle(Object data) {
+                RubyDungInteraction.reset();
+                resetInputState();
+            }
+        });
+
         context.on("world.unloaded", new VintageEventListener() {
             public void handle(Object data) {
                 saveActiveWorld();
+                RubyDungInteraction.reset();
+                resetInputState();
+                activeWorldId = null;
+            }
+        });
+
+        context.on("screen.close", new VintageEventListener() {
+            public void handle(Object data) {
+                RubyDungInteraction.reset();
+                resetInputState();
             }
         });
 
         context.log("RubyDung-Mod initialized with " + hotbarBlocks.size() + " registered blocks.");
+    }
+
+    private void resetInputState() {
+        wasMenuDown = false;
+        wasSaveDown = false;
+        wasNextDown = false;
+        wasPrevDown = false;
     }
 
     private void registerContent(VintageRegistry registry) {
