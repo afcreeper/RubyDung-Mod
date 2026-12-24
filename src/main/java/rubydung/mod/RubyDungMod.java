@@ -37,6 +37,7 @@ public final class RubyDungMod implements VintageMod {
     private final RubyDungBlockRenderer blockRenderer = new RubyDungBlockRenderer();
     private final RubyDungDroppedItemManager droppedItems = new RubyDungDroppedItemManager();
     private final RubyDungBlockRegistry blockRegistry = new RubyDungBlockRegistry();
+    private final RubyDungSunRenderer sunRenderer = new RubyDungSunRenderer();
     private String activeWorldId;
 
     private boolean wasMenuDown;
@@ -88,7 +89,8 @@ public final class RubyDungMod implements VintageMod {
         context.on("world.render.3d", new VintageEventListener() {
             public void handle(Object data) {
                 if (context.hasWorld() && context.hasPlayer()) {
-                    blockRenderer.renderCustomBlocks(context.world(), context.player());
+                    sunRenderer.render(context.player());
+                    blockRenderer.renderCustomBlocks(context.world(), context.player(), sunRenderer.getDaylightFactor());
                     droppedItems.render(context.player());
                 }
             }
@@ -221,6 +223,7 @@ public final class RubyDungMod implements VintageMod {
         // Vintage's game.tick.end callback is one simulation tick (20 ticks per second).
         // Age dropped items while the world is loaded, including while a menu is open.
         if (context.hasWorld()) {
+            sunRenderer.tick();
             droppedItems.tick(context.world(), context.hasPlayer() ? context.player() : null, inventory);
         }
         if (context.screens().isScreenOpen()) {
@@ -364,6 +367,10 @@ public final class RubyDungMod implements VintageMod {
 
     public RubyDungBlockRegistry getBlockRegistry() {
         return blockRegistry;
+    }
+
+    public RubyDungSunRenderer getSunRenderer() {
+        return sunRenderer;
     }
 
     /**
