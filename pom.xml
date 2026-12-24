@@ -9,6 +9,15 @@
     <maven.compiler.target>8</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
+
+  <repositories>
+    <repository>
+      <id>github</id>
+      <name>Private Vintage Maven repository</name>
+      <url>https://maven.pkg.github.com/afcreeper/vintage</url>
+    </repository>
+  </repositories>
+
   <dependencies>
     <dependency>
       <groupId>org.iq80.leveldb</groupId>
@@ -16,13 +25,13 @@
       <version>0.12</version>
     </dependency>
     <dependency>
-      <groupId>vintage</groupId>
+      <groupId>dev.afcreeper</groupId>
       <artifactId>vintage-loader</artifactId>
       <version>1.0.0</version>
-      <scope>system</scope>
-      <systemPath>${project.basedir}/../vintage/build/vintage.jar</systemPath>
+      <scope>provided</scope>
     </dependency>
   </dependencies>
+
   <build>
     <plugins>
       <plugin>
@@ -39,7 +48,7 @@
               <createDependencyReducedPom>false</createDependencyReducedPom>
               <artifactSet>
                 <excludes>
-                  <exclude>vintage:vintage-loader</exclude>
+                  <exclude>dev.afcreeper:vintage-loader</exclude>
                 </excludes>
               </artifactSet>
             </configuration>
