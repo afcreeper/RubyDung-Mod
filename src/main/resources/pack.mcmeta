@@ -1,0 +1,24 @@
+{
+  "pack": {
+    "pack_format": 1,
+    "description": "RubyDung gameplay, world management, LevelDB storage, and UI expansion"
+  },
+  "mod": {
+    "id": "rubydung",
+    "name": "RubyDung-Mod",
+    "version": "0.1.0",
+    "main": "rubydung.mod.RubyDungMod",
+    "permissions": [
+      "events",
+      "world",
+      "content",
+      "graphics",
+      "graphics.opengl",
+      "assets",
+      "input",
+      "ui",
+      "storage"
+    ],
+    "depends": []
+  }
+}
