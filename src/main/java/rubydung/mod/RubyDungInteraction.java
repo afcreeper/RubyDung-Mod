@@ -14,6 +14,7 @@ public final class RubyDungInteraction {
     private static boolean wasBreakDown;
     private static boolean wasPlaceDown;
     private static Target currentTarget;
+    private static int selectedTileId = 1;
 
     private static InteractionListener listener;
 
@@ -25,6 +26,65 @@ public final class RubyDungInteraction {
     }
 
     public static void setListener(InteractionListener value) { listener = value; }
+
+    public static void setSelectedTileId(int tileId) {
+        if (tileId > 0) selectedTileId = tileId;
+    }
+
+    public static int getSelectedTileId() {
+        return selectedTileId;
+    }
+
+    public static void tick(vintage.api.VintageWorldAccess world,
+                            vintage.api.VintagePlayerAccess player,
+                            vintage.api.VintageInput input) {
+        if (world == null || player == null || input == null) {
+            currentTarget = null;
+            resetButtons();
+            return;
+        }
+        try {
+            currentTarget = raycast(player.getHandle(), world.getHandle());
+            boolean breakDown = input.isMouseButtonDown(0);
+            boolean placeDown = input.isMouseButtonDown(1);
+
+            if (currentTarget != null && breakDown && !wasBreakDown) {
+                int targetId = world.getBlockId(currentTarget.x, currentTarget.y, currentTarget.z);
+                interact(world.getHandle(), player.getHandle(), currentTarget);
+                if (!vintage.loader.VintageGameHooks.blockInteract(
+                        world.getHandle(), player.getHandle(), Integer.valueOf(targetId),
+                        currentTarget.x, currentTarget.y, currentTarget.z, currentTarget.face)) {
+                    world.setBlockId(currentTarget.x, currentTarget.y, currentTarget.z, 0);
+                }
+            }
+            if (currentTarget != null && placeDown && !wasPlaceDown) {
+                int[] adjacent = currentTarget.adjacent;
+                if (adjacent != null && !world.isSolid(adjacent[0], adjacent[1], adjacent[2])
+                        && !insidePlayer(player.getHandle(), adjacent[0], adjacent[1], adjacent[2])) {
+                    int placeId = selectedTileId > 0 ? selectedTileId : grassId();
+                    if (placeId > 0) {
+                        interact(world.getHandle(), player.getHandle(), currentTarget);
+                        world.setBlockId(adjacent[0], adjacent[1], adjacent[2], placeId);
+                    }
+                }
+            }
+            wasBreakDown = breakDown;
+            wasPlaceDown = placeDown;
+        } catch (Throwable ex) {
+            currentTarget = null;
+            resetButtons();
+        }
+    }
+
+    public static void render(vintage.api.VintageGraphics graphics) {
+        if (graphics == null || graphics.getWidth() <= 0 || graphics.getHeight() <= 0) return;
+        float cx = graphics.getWidth() / 2.0f;
+        float cy = graphics.getHeight() / 2.0f;
+        graphics.drawLine(cx - 5.0f, cy, cx - 2.0f, cy, 2.0f, 0xFFFFFFFF);
+        graphics.drawLine(cx + 2.0f, cy, cx + 5.0f, cy, 2.0f, 0xFFFFFFFF);
+        graphics.drawLine(cx, cy - 5.0f, cx, cy - 2.0f, 2.0f, 0xFFFFFFFF);
+        graphics.drawLine(cx, cy + 2.0f, cx, cy + 5.0f, 2.0f, 0xFFFFFFFF);
+    }
 
     public static void tick(Object game) {
         try {
@@ -51,10 +111,10 @@ public final class RubyDungInteraction {
                 int[] adjacent = currentTarget.adjacent;
                 if (adjacent != null && !isOccupied(level, adjacent[0], adjacent[1], adjacent[2])
                         && !insidePlayer(player, adjacent[0], adjacent[1], adjacent[2])) {
-                    int grassId = grassId();
-                    if (grassId > 0) {
+                    int placeId = selectedTileId > 0 ? selectedTileId : grassId();
+                    if (placeId > 0) {
                         interact(level, player, currentTarget);
-                        invokeSetTile(level, adjacent[0], adjacent[1], adjacent[2], grassId);
+                        invokeSetTile(level, adjacent[0], adjacent[1], adjacent[2], placeId);
                     }
                 }
             }

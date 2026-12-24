@@ -1,79 +1,33 @@
 # RubyDung-Mod
 
-RubyDung-Mod is the gameplay-modification project for the original RubyDung / rd-132211 prototype. The original game JAR is treated as an input and must not be modified. This project is separate from Vintage.
+RubyDung-Mod is the gameplay-modification project for the original RubyDung / `rd-132211` prototype, built as a mod running on **Vintage**. The original game JAR is treated as an input and is never modified or replaced.
 
-## Title screen and world setup
+## Architecture and Vintage Integration
 
-`src/main/java/rubydung/mod/RubyDungTitleScreen.java` contains the title-screen controller and world-creation settings.
+`src/main/resources/META-INF/vintage.mod` declares the `rubydung` mod (`rubydung.mod.RubyDungMod`), requesting `events`, `world`, `content`, `graphics`, `graphics.opengl`, `assets`, `input`, `ui`, and `storage`.
 
-The menu flow includes:
+- **`RubyDungMod.java`**: Vintage entry point (`VintageMod`). Registers RubyDung blocks (`stone`, `grass`, `dirt`, `cobblestone`, `planks`, `sapling`) and items (`pickaxe`, `shovel`), registers keybinds (`ESC` menu, `F5` save, `Q`/`E` & `1`–`6` hotbar selection), opens the title screen on `game.initialized`, ticks block interaction, renders the crosshair and hotbar on `hud.render`, and hooks `world.save.before` / `world.unloaded`.
+- **`RubyDungScreenHost.java`**: Implements `VintageScreen` and `RubyDungTitleScreen.Host` using `VintageGraphics` and `VintageInput`. Hosts the title screen, saved-world list (load, rename, delete), world customization, options/keybinds view, and in-game pause menu.
+- **`RubyDungTitleScreen.java`**: Title-screen state machine and `WorldSettings` / `WorldType` (`CLASSIC`, `DEFAULT`, `FLAT`).
+- **`RubyDungWorldGenerator.java`**: Generates `CLASSIC`, `DEFAULT` (seed-based value noise), and `FLAT` (custom `flatLayers`) terrain into the prototype's `Level` via `VintageWorldAccess`, and converts live `Level` + `Player` state to and from `RubyDungWorldStore.WorldData`.
+- **`RubyDungInteraction.java`**: Raycast targeting (5-block reach), block breaking/placing, Vintage `blockInteract` dispatch, and HUD crosshair rendering.
+- **`RubyDungBedrockWorldStore.java` & `RubyDungWorldStore.java`**: LevelDB-backed (`org.iq80.leveldb`) and binary save stores under `saves/`. LevelDB is used as the storage engine; saves are RubyDung-Mod's own format and are not compatible with Minecraft Bedrock save files.
 
-- **Play** opens world selection.
-- **Classic** selects the original RubyDung world.
-- **Default** selects an infinite generated world.
-- **Flat** selects an infinite flat world.
-- **Customize** lets the host edit the world name, seed behavior, seed value, and flat-layer count.
-- **Options** delegates to the host's options screen.
-- **Quit** delegates shutdown to the host.
+## Build and Integration Test
 
-The controller passes a `WorldSettings` snapshot to `Host.startWorld(...)`. The host must implement the actual world loading/generation behavior for each `WorldType`; this class defines the menu choices and settings but does not itself implement infinite terrain generation.
+Build `vintage` first (`./build.sh` in `../vintage`), then build and test `RubyDung-Mod`:
 
+```sh
+mvn -B test-compile package
+java -Drubydung.mod.jar=target/rubydung-mod-0.1.0.jar \
+     -Dvintage.game.hook.jar=../vintage/build/vintage-game-hook.jar \
+     -cp target/test-classes:target/rubydung-mod-0.1.0.jar:../vintage/build/vintage.jar \
+     rubydung.mod.RubyDungIntegrationTest
+```
 
-### Compact Bedrock-inspired storage
+`maven-shade-plugin` bundles `org.iq80.leveldb` into `target/rubydung-mod-0.1.0.jar` while excluding `vintage:vintage-loader` so the Vintage API is never duplicated inside the mod JAR.
 
-The preferred storage implementation is `RubyDungBedrockWorldStore.java`. It uses LevelDB (via the pure-Java iq80 implementation) to store a compact RubyDung-specific world snapshot in a database directory under each save. This follows Bedrock's broad database-backed approach, but it is **not compatible with Minecraft Bedrock save files**. The LevelDB dependency is declared in `pom.xml`.
+## Prototype Limitations
 
-The store supports create/list/load/save/rename/delete and stores world metadata separately from the LevelDB data. It currently stores a snapshot of block coordinates/IDs and player position/rotation as one versioned value. A future chunk-key layout can make updates more granular as the world engine grows. The existing `RubyDungWorldStore` binary-file class remains as the initial storage prototype; new integration should use `RubyDungBedrockWorldStore`.
-
-The actual game adapter still needs to translate RubyDung's live level and player state into the snapshot model. The save API is not yet connected to the title screen or original game loop, and no runtime build/test has been performed yet.
-
-### Integration boundary
-
-Create a `RubyDungTitleScreen` and call `render(host)` while the game's render context is active. Implement `RubyDungTitleScreen.Host` to draw text/buttons, collect input, open options, start the selected world, and quit. This adapter boundary is intentional: the repository currently has no game bootstrap or screen hook, so the controller is not yet automatically displayed by the original JAR.
-
-
-### World saving and loading API
-
-`src/main/java/rubydung/mod/RubyDungWorldStore.java` adds a versioned save store. Construct it with the game's data directory; saves are placed in its `saves/` subdirectory. It supports creating, listing, loading, saving, renaming, and deleting worlds by stable ID. Each save has metadata in `world.properties` and a versioned `world.dat` snapshot. Writes use temporary files and replace the destination after the write completes.
-
-The storage API uses a game-independent `WorldData` snapshot containing block coordinates/IDs and player position/rotation. A game adapter must convert the real RubyDung level to and from this snapshot. The original prototype's level internals are not wired in yet, so this commit provides persistence infrastructure—not automatic in-game save/load, an integrated world list screen, or infinite terrain generation. The Classic/Default/Flat generation implementations still belong to the host adapter.
-
-## Independent interaction layer
-
-The first interaction implementation lives in
-[`src/main/java/rubydung/mod/RubyDungInteraction.java`](src/main/java/rubydung/mod/RubyDungInteraction.java).
-It is independent of Vintage and does not call the prototype's original picking
-or mouse-interaction code.
-
-The class exposes two integration points:
-
-- Call `RubyDungInteraction.tick(game)` once during the game's tick.
-- Call `RubyDungInteraction.render(game)` after the normal game render, while
-  the LWJGL OpenGL context is current.
-- Optionally register a listener with `setListener(...)` to receive target
-  interaction notifications.
-
-Current behavior:
-
-- Casts a ray from the player's eye position up to 5 blocks.
-- Left mouse button (LWJGL button 0) breaks the targeted occupied tile.
-- Right mouse button (LWJGL button 1) places a grass tile in the adjacent empty
-  position when it does not overlap the player.
-- Actions trigger once per press, not continuously while held.
-- Draws a small centered crosshair.
-
-This is an initial prototype, not a complete interaction/inventory system.
-Placement currently uses the original grass tile ID; there is no hotbar,
-inventory, item selection, or custom block registry integration yet. The
-target-face value is provisional, and mouse mapping depends on the launcher.
-
-The interaction implementation uses reflection for LWJGL and game access so the source can
-be compiled without bundling the original game classes or LWJGL. At runtime it
-expects the original rd-132211 class names and fields, and an active LWJGL 2
-input / OpenGL environment.
-
-## Build and testing status
-
-The repository does not yet include a build configuration or automatic game
-integration. Neither the interaction layer nor the title-screen controller
-has been built or runtime-tested in this repository.
+- `rd-132211` uses a fixed-size `Level` byte array rather than dynamic infinite chunks, so `CLASSIC`, `DEFAULT`, and `FLAT` populate the active `Level` dimensions.
+- Custom block textures registered in `VintageRegistry` are not automatically stitched into the prototype's `terrain.png` atlas; the prototype's `Chunk`/`Tile` renderer draws using its built-in tile IDs unless a custom render hook draws additional geometry.

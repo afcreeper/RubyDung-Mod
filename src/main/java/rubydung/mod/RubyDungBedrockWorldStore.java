@@ -54,7 +54,7 @@ public final class RubyDungBedrockWorldStore {
                          RubyDungWorldStore.WorldData data) throws IOException {
         validate(settings, data);
         String id = UUID.randomUUID().toString();
-        Path folder = folder(id);
+        Path folder = newFolder(id);
         Files.createDirectory(folder);
         try {
             writeMetadata(folder, id, settings, System.currentTimeMillis());
@@ -200,11 +200,16 @@ public final class RubyDungBedrockWorldStore {
         }
     }
 
-    private Path folder(String id) throws IOException {
+    private Path newFolder(String id) throws IOException {
         if (id == null || !id.matches("[0-9a-fA-F-]{36}")) throw new IOException("Invalid world ID");
         Path dir = savesDirectory.resolve(id).normalize();
-        if (!dir.getParent().equals(savesDirectory) || !Files.isDirectory(dir))
-            throw new IOException("World not found: " + id);
+        if (!dir.getParent().equals(savesDirectory)) throw new IOException("Invalid save path");
+        return dir;
+    }
+
+    private Path folder(String id) throws IOException {
+        Path dir = newFolder(id);
+        if (!Files.isDirectory(dir)) throw new IOException("World not found: " + id);
         return dir;
     }
 
