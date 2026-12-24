@@ -35,6 +35,7 @@ public final class RubyDungIntegrationTest {
 
         verifyPackaging(modJar);
         testInventoryDataModel();
+        testDroppedItemEntities();
 
         Path gameDir = Files.createTempDirectory("rubydung-integration-test");
         Path modsDir = gameDir.resolve("mods").resolve("Vintage");
@@ -186,6 +187,41 @@ public final class RubyDungIntegrationTest {
         System.out.println("RubyDung-Mod integration tests passed.");
     }
 
+    private static void testDroppedItemEntities() throws IOException {
+        PrototypeLevelFixture level = new PrototypeLevelFixture(12, 12, 12);
+        level.setTile(4, 3, 4, 1);
+        level.setTile(4, 4, 4, RubyDungBlockRenderer.ID_RUBY_BLOCK);
+        VintageWorldAccess world = new VintageWorldAccess(level);
+        FakePlayer fake = new FakePlayer();
+        fake.x = 4.5f; fake.y = 4.0f; fake.z = 4.5f;
+        VintagePlayerAccess player = new VintagePlayerAccess(fake);
+        RubyDungInventory inventory = new RubyDungInventory();
+        for (int slot = 0; slot < RubyDungInventory.TOTAL_SLOTS; slot++) {
+            inventory.setSlot(slot, 1, 64);
+        }
+        RubyDungDroppedItemManager drops = new RubyDungDroppedItemManager();
+        check(RubyDungInteraction.breakBlockAt(world, player, 4, 4, 4, 1,
+                inventory, new RubyDungBlockRenderer(), drops), "breaking block with full inventory should succeed");
+        check(world.getBlockId(4, 4, 4) == 0, "broken block should be removed");
+        check(drops.size() == 1, "overflow block should become a dropped item entity");
+
+        byte[] encoded = drops.encode();
+        RubyDungDroppedItemManager restored = new RubyDungDroppedItemManager();
+        check(restored.decode(encoded, inventory) && restored.size() == 1,
+                "dropped item entity should survive serialization");
+        check(!restored.decode(new byte[] { 1, 2, 3 }, inventory),
+                "corrupted dropped-item data should be rejected");
+
+        // A full inventory must leave the dropped item in the world.
+        restored.tick(world, player, inventory);
+        check(restored.size() == 1, "full inventory must not consume the dropped item");
+        // Once room is available, the nearby player should collect it.
+        inventory.clear();
+        restored.tick(world, player, inventory);
+        check(restored.size() == 0 && inventory.countOf(RubyDungBlockRenderer.ID_RUBY_BLOCK) == 1,
+                "nearby player should pick up dropped item when inventory has room");
+    }
+
     private static void testInventoryDataModel() throws IOException {
         RubyDungInventory inv = new RubyDungInventory();
         inv.clear();
@@ -254,6 +290,7 @@ public final class RubyDungIntegrationTest {
         boolean hasInventory = false;
         boolean hasInventoryScreen = false;
         boolean hasBlockRenderer = false;
+        boolean hasDroppedItems = false;
         boolean hasLevelDb = false;
         boolean hasVintageClasses = false;
         try (JarFile jar = new JarFile(modJar.toFile())) {
@@ -265,6 +302,7 @@ public final class RubyDungIntegrationTest {
                 if ("rubydung/mod/RubyDungInventory.class".equals(name)) hasInventory = true;
                 if ("rubydung/mod/RubyDungInventoryScreen.class".equals(name)) hasInventoryScreen = true;
                 if ("rubydung/mod/RubyDungBlockRenderer.class".equals(name)) hasBlockRenderer = true;
+                if ("rubydung/mod/RubyDungDroppedItemManager.class".equals(name)) hasDroppedItems = true;
                 if (name.startsWith("org/iq80/leveldb/")) hasLevelDb = true;
                 if (name.startsWith("vintage/")) hasVintageClasses = true;
             }
@@ -274,6 +312,7 @@ public final class RubyDungIntegrationTest {
         check(hasInventory, "JAR is missing RubyDungInventory.class");
         check(hasInventoryScreen, "JAR is missing RubyDungInventoryScreen.class");
         check(hasBlockRenderer, "JAR is missing RubyDungBlockRenderer.class");
+        check(hasDroppedItems, "JAR is missing RubyDungDroppedItemManager.class");
         check(hasLevelDb, "JAR is missing shaded org/iq80/leveldb classes");
         check(!hasVintageClasses, "JAR must NOT bundle vintage/ loader or API classes");
     }
