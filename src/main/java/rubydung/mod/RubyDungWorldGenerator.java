@@ -61,12 +61,28 @@ public final class RubyDungWorldGenerator {
         }
 
         world.setBlocks(blocks);
+        int spawnX = w / 2;
+        int spawnZ = h / 2;
+        if (type != RubyDungTitleScreen.WorldType.FLAT && w >= 8 && h >= 8 && d >= 6) {
+            placeRubyShowcase(world, spawnX + 3, spawnZ, w, h, d);
+        }
         if (player != null) {
-            int spawnX = w / 2;
-            int spawnZ = h / 2;
             int spawnY = findTopSolidY(world, spawnX, spawnZ, d) + 2;
             player.setPosition(spawnX + 0.5, spawnY, spawnZ + 0.5);
             player.setVelocity(0f, 0f, 0f);
+        }
+    }
+
+    /** Places a small marker of custom Ruby Blocks near spawn so players spot it immediately. */
+    private static void placeRubyShowcase(VintageWorldAccess world, int cx, int cz, int w, int h, int d) {
+        if (cx < 0 || cz < 0 || cx >= w || cz >= h) return;
+        int ground = findTopSolidY(world, cx, cz, d);
+        if (ground + 2 < d) {
+            world.setBlockId(cx, ground + 1, cz, RubyDungBlockRenderer.ID_RUBY_BLOCK);
+            if (cx + 1 < w) {
+                world.setBlockId(cx + 1, ground + 1, cz, RubyDungBlockRenderer.ID_RUBY_BLOCK);
+            }
+            world.setBlockId(cx, ground + 2, cz, RubyDungBlockRenderer.ID_RUBY_BLOCK);
         }
     }
 

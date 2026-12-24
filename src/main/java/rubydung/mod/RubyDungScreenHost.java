@@ -326,7 +326,7 @@ public final class RubyDungScreenHost implements VintageScreen, RubyDungTitleScr
             VintageWorldAccess world = context.world();
             VintagePlayerAccess player = context.hasPlayer() ? context.player() : null;
             RubyDungWorldGenerator.applyWorldData(world, player, data);
-            mod.setActiveWorldId(info.id);
+            mod.onWorldLoadedFromStore(info.id, world);
             statusMessage = "";
             closeToGame();
         } catch (Exception ex) {
@@ -437,8 +437,11 @@ public final class RubyDungScreenHost implements VintageScreen, RubyDungTitleScr
             VintagePlayerAccess player = context.hasPlayer() ? context.player() : null;
             RubyDungWorldGenerator.generate(world, player, resolved, seed);
             RubyDungWorldStore.WorldData data = RubyDungWorldGenerator.captureWorldData(world, player);
-            String worldId = mod.getWorldStore().create(resolved, data);
-            mod.setActiveWorldId(worldId);
+            mod.getInventory().giveStarterItems();
+            mod.syncHeldSelection();
+            byte[] invBytes = mod.getInventory().encode();
+            String worldId = mod.getWorldStore().create(resolved, data, invBytes);
+            mod.onWorldCreatedInStore(worldId, world);
             statusMessage = "";
             closeToGame();
         } catch (Exception ex) {

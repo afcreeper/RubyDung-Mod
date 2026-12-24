@@ -26,6 +26,7 @@ import java.util.UUID;
  */
 public final class RubyDungBedrockWorldStore {
     private static final byte[] DATA_KEY = bytes("rubydung:world:data");
+    private static final byte[] INVENTORY_KEY = bytes("rubydung:world:inventory");
     private static final int DATA_VERSION = 1;
     private static final int MAX_BLOCKS = 4_000_000;
 
@@ -52,13 +53,19 @@ public final class RubyDungBedrockWorldStore {
 
     public String create(RubyDungTitleScreen.WorldSettings settings,
                          RubyDungWorldStore.WorldData data) throws IOException {
+        return create(settings, data, null);
+    }
+
+    public String create(RubyDungTitleScreen.WorldSettings settings,
+                         RubyDungWorldStore.WorldData data,
+                         byte[] inventoryBytes) throws IOException {
         validate(settings, data);
         String id = UUID.randomUUID().toString();
         Path folder = newFolder(id);
         Files.createDirectory(folder);
         try {
             writeMetadata(folder, id, settings, System.currentTimeMillis());
-            save(id, data);
+            save(id, data, inventoryBytes);
             return id;
         } catch (IOException | RuntimeException e) {
             deleteDirectory(folder);
@@ -108,11 +115,30 @@ public final class RubyDungBedrockWorldStore {
         }
     }
 
+    /** Returns raw saved inventory bytes for {@code id}, or {@code null} for older saves without inventory data. */
+    public byte[] loadInventory(String id) throws IOException {
+        Path dir = folder(id);
+        Properties p = readMetadata(dir);
+        if (!id.equals(p.getProperty("id"))) {
+            throw new IOException("World metadata ID mismatch for " + id);
+        }
+        try (DB db = open(id, false)) {
+            return db.get(INVENTORY_KEY);
+        }
+    }
+
     public void save(String id, RubyDungWorldStore.WorldData data) throws IOException {
+        save(id, data, null);
+    }
+
+    public void save(String id, RubyDungWorldStore.WorldData data, byte[] inventoryBytes) throws IOException {
         validateData(data);
         Path dir = folder(id);
         try (DB db = open(id, true); WriteBatch batch = db.createWriteBatch()) {
             batch.put(DATA_KEY, encode(data));
+            if (inventoryBytes != null) {
+                batch.put(INVENTORY_KEY, inventoryBytes);
+            }
             db.write(batch);
         }
         Properties p = readMetadata(dir);

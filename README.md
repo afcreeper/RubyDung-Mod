@@ -6,12 +6,15 @@ RubyDung-Mod is the gameplay-modification project for the original RubyDung / `r
 
 `src/main/resources/META-INF/vintage.mod` declares the `rubydung` mod (`rubydung.mod.RubyDungMod`), requesting `events`, `world`, `content`, `graphics`, `graphics.opengl`, `assets`, `input`, `ui`, and `storage`.
 
-- **`RubyDungMod.java`**: Vintage entry point (`VintageMod`). Registers RubyDung blocks (`stone`, `grass`, `dirt`, `cobblestone`, `planks`, `sapling`) and items (`pickaxe`, `shovel`), registers keybinds (`ESC` menu, `F5` save, `Q`/`E` & `1`–`6` hotbar selection), opens the title screen on `game.initialized`, ticks block interaction, renders the crosshair and hotbar on `hud.render`, and hooks `world.save.before` / `world.unloaded`.
+- **`RubyDungMod.java`**: Vintage entry point (`VintageMod`). Registers RubyDung blocks (`stone #1`, `grass #2`, `dirt #3`, `cobblestone #4`, `planks #5`, `sapling #6`, and the new custom **`ruby_block #7`**) and items (`pickaxe`, `shovel`), suppresses the prototype's inverted legacy `Mouse.next()` click handler, registers keybinds (`ESC` menu, `E` inventory, `F5` save, `[`/`]` & `1`–`9` & mouse wheel hotbar selection), opens the title screen on `game.initialized`, renders custom 3D blocks on `world.render.3d`, renders the crosshair and 9-slot hotbar on `hud.render`, and persists world + inventory data on `world.save.before` / `world.unloaded`.
+- **`RubyDungInventory.java`**: Validated 36-slot inventory data model (slots `0..8` hotbar, `9..35` main storage) supporting item IDs, max stack sizes (blocks `64`, tools `1`), add/remove/contains/canAdd, move/combine/swap/split/single-item transfers, starter kit (including 16 `Ruby Block`s in slot 7), and magic/versioned binary serialization.
+- **`RubyDungInventoryScreen.java`**: `VintageScreen`-based inventory GUI (`pausesGame() == true`) using `VintageGraphics`. Left-click selects/moves/combines/swaps; right-click splits half or places 1 item; `1`–`9` selects held hotbar slot; `E`/`ESC` closes.
+- **`RubyDungBlockRenderer.java`**: Lightweight packed-coordinate-cached 3D renderer for custom blocks (`Ruby Block #7`, `Cobblestone #4`, `Wood Planks #5`, `Sapling #6`). `Ruby Block #7` sets `usesCustomRenderer = true` so Vintage skips drawing the prototype grass quad there with zero z-fighting.
 - **`RubyDungScreenHost.java`**: Implements `VintageScreen` and `RubyDungTitleScreen.Host` using `VintageGraphics` and `VintageInput`. Hosts the title screen, saved-world list (load, rename, delete), world customization, options/keybinds view, and in-game pause menu.
 - **`RubyDungTitleScreen.java`**: Title-screen state machine and `WorldSettings` / `WorldType` (`CLASSIC`, `DEFAULT`, `FLAT`).
-- **`RubyDungWorldGenerator.java`**: Generates `CLASSIC`, `DEFAULT` (seed-based value noise), and `FLAT` (custom `flatLayers`) terrain into the prototype's `Level` via `VintageWorldAccess`, and converts live `Level` + `Player` state to and from `RubyDungWorldStore.WorldData`.
-- **`RubyDungInteraction.java`**: Raycast targeting (5-block reach), block breaking/placing, Vintage `blockInteract` dispatch, and HUD crosshair rendering.
-- **`RubyDungBedrockWorldStore.java` & `RubyDungWorldStore.java`**: LevelDB-backed (`org.iq80.leveldb`) and binary save stores under `saves/`. LevelDB is used as the storage engine; saves are RubyDung-Mod's own format and are not compatible with Minecraft Bedrock save files.
+- **`RubyDungWorldGenerator.java`**: Generates `CLASSIC`, `DEFAULT` (seed-based value noise), and `FLAT` (custom `flatLayers`) terrain into the prototype's `Level` via `VintageWorldAccess`, places a 3-block **Ruby Block** showcase near spawn in `CLASSIC`/`DEFAULT` worlds, and converts live `Level` + `Player` state to and from `RubyDungWorldStore.WorldData`.
+- **`RubyDungInteraction.java`**: Raycast targeting (5-block reach), inventory-connected breaking (adds item to inventory only if `setBlockId` succeeds) and placing (uses held hotbar block and consumes 1 only if `setBlockId` succeeds; blocks empty-hand/tool placement), Vintage `blockInteract` dispatch, bounds protection, and HUD crosshair rendering.
+- **`RubyDungBedrockWorldStore.java` & `RubyDungWorldStore.java`**: LevelDB-backed (`org.iq80.leveldb`) and binary save stores under `saves/`. Stores world data under `rubydung:world:data` and inventory under `rubydung:world:inventory` in an atomic `WriteBatch` (missing inventory keys remain backwards-compatible). **Note:** LevelDB is the storage engine; saves are RubyDung-Mod's own format and are **not** compatible with Minecraft Bedrock save files.
 
 ## Build and Integration Test
 
@@ -27,23 +30,34 @@ java -Drubydung.mod.jar=target/rubydung-mod-0.1.0.jar \
 
 `maven-shade-plugin` bundles `org.iq80.leveldb` into `target/rubydung-mod-0.1.0.jar` while excluding `vintage:vintage-loader` so the Vintage API is never duplicated inside the mod JAR.
 
-## Testing Status & Manual Testing
+## Installation and Launch
+
+1. Install Vintage using `vintage-installer-desktop.jar` (or `java -jar vintage.jar`) against your original unmodified `rd-132211` JAR.
+2. Copy `target/rubydung-mod-0.1.0.jar` to `<gameDir>/mods/Vintage/RubyDung-Mod.jar` (do **not** place `vintage.jar` inside `mods/Vintage/`).
+3. Grant required permissions in `<gameDir>/config/vintage-permissions.properties`:
+   ```properties
+   rubydung=events,world,content,graphics,graphics.opengl,assets,input,ui,storage
+   ```
+4. Launch the `Vintage` profile (or via CLI):
+   ```sh
+   java -cp "<gameDir>/libraries/vintage/vintage-loader/1.0.0/vintage-loader-1.0.0.jar:<lwjgl-jars>" \
+     vintage.loader.VintageBootstrap \
+     --game-jar "<path-to-rd-132211.jar>" \
+     --game-dir "<gameDir>" \
+     --main-class com.mojang.rubydung.RubyDung
+   ```
+
+## Testing Status & Limitations
 
 - **Implemented and tested (headless):**
   - JAR packaging (`META-INF/vintage.mod`, shaded `org.iq80.leveldb`, no bundled `vintage/` classes).
-  - Loading `RubyDungMod` through `VintageBootstrap` against `vintage-game-hook.jar` (which includes the original `Level.class` bytecode).
-  - Multi-ID `VintageWorldAccess` block reads/writes (`stone=1`, `grass=2`, `dirt=3`, etc.) and `RubyDungWorldGenerator` (`CLASSIC`, `DEFAULT`, `FLAT`).
-  - `RubyDungBedrockWorldStore` LevelDB persistence (create, list, load, save, rename, delete, and ignoring incomplete save directories).
-- **Implemented, not live-tested in this environment:**
-  - Live LWJGL 2 OpenGL rendering (`RubyDungScreenHost` menus, crosshair, hotbar, 5×7 bitmap font) and interactive mouse/keyboard gameplay loop.
-- **Manual testing procedure:**
-  1. Install Vintage using `vintage-installer-desktop.jar` against your original `rd-132211` JAR.
-  2. Copy `target/rubydung-mod-0.1.0.jar` into `<gameDir>/mods/`.
-  3. Grant permissions in `<gameDir>/config/vintage-permissions.properties`:
-     `rubydung=events,world,content,graphics,graphics.opengl,assets,input,ui,storage`
-  4. Launch the `Vintage` profile and verify the Title Screen, world creation/saving/loading, hotbar block switching (`1`–`6`), block breaking/placing, and `ESC` pause menu.
-
-## Planned / Incomplete & Prototype Limitations
-
-- `rd-132211` uses a fixed-size `Level` byte array rather than dynamic infinite chunks, so `CLASSIC`, `DEFAULT`, and `FLAT` populate the active `Level` dimensions.
-- Custom block textures registered in `VintageRegistry` are not automatically stitched into the prototype's `terrain.png` atlas; the prototype's `Chunk`/`Tile` renderer draws using its built-in tile IDs unless a custom render hook draws additional geometry.
+  - Discovery and loading from `<gameDir>/mods/Vintage/RubyDung-Mod.jar` via `VintageBootstrap` against `vintage-game-hook.jar` (including original `Level.class` bytecode).
+  - New **Ruby Block (`#7`)** registration, uniqueness, custom renderer tracking, `CLASSIC`/`DEFAULT` spawn showcase, and placement/breaking/persistence.
+  - Full 36-slot `RubyDungInventory` data model, validation, stack ops, split/combine, hotbar cycling, and binary serialization.
+  - `RubyDungInventoryScreen` pause and click/split/single-move logic.
+  - `RubyDungBedrockWorldStore` atomic LevelDB world + inventory persistence, legacy save compatibility, rename/delete, and corrupted-save handling.
+- **Implemented, NOT live-tested in this environment:**
+  - Live LWJGL 2 OpenGL rendering (title screen, custom 3D Ruby Block rendering, crosshair, 9-slot hotbar, inventory GUI, 5×7 bitmap font) and interactive mouse/keyboard/wheel gameplay.
+- **Prototype Limitations:**
+  - `rd-132211` uses a fixed-size `Level` byte array rather than dynamic infinite chunks, so `CLASSIC`, `DEFAULT`, and `FLAT` populate the active `Level` dimensions.
+  - Custom blocks use `world.render.3d` procedural shaded geometry rather than stitching PNGs into the prototype's `terrain.png` atlas.

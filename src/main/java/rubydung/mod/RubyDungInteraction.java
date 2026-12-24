@@ -43,6 +43,19 @@ public final class RubyDungInteraction {
     public static void tick(vintage.api.VintageWorldAccess world,
                             vintage.api.VintagePlayerAccess player,
                             vintage.api.VintageInput input) {
+        tick(world, player, input, null, null);
+    }
+
+    /**
+     * Inventory-aware interaction tick:
+     * - Breaking removes the block and adds its matching item to {@code inventory} (if valid).
+     * - Placing uses the currently held hotbar item and consumes 1 ONLY if placement succeeds.
+     */
+    public static void tick(vintage.api.VintageWorldAccess world,
+                            vintage.api.VintagePlayerAccess player,
+                            vintage.api.VintageInput input,
+                            RubyDungInventory inventory,
+                            RubyDungBlockRenderer blockRenderer) {
         if (world == null || player == null || input == null) {
             reset();
             return;
@@ -53,32 +66,14 @@ public final class RubyDungInteraction {
             boolean placeDown = input.isMouseButtonDown(1);
 
             if (currentTarget != null && breakDown && !wasBreakDown) {
-                if (inBounds(world, currentTarget.x, currentTarget.y, currentTarget.z)) {
-                    int targetId = world.getBlockId(currentTarget.x, currentTarget.y, currentTarget.z);
-                    if (targetId != 0) {
-                        interact(world.getHandle(), player.getHandle(), currentTarget);
-                        if (!vintage.loader.VintageGameHooks.blockInteract(
-                                world.getHandle(), player.getHandle(), Integer.valueOf(targetId),
-                                currentTarget.x, currentTarget.y, currentTarget.z, currentTarget.face)) {
-                            world.setBlockId(currentTarget.x, currentTarget.y, currentTarget.z, 0);
-                        }
-                    }
-                }
+                breakBlockAt(world, player, currentTarget.x, currentTarget.y, currentTarget.z,
+                        currentTarget.face, inventory, blockRenderer);
             }
             if (currentTarget != null && placeDown && !wasPlaceDown) {
                 int[] adjacent = currentTarget.adjacent;
-                if (adjacent != null && inBounds(world, adjacent[0], adjacent[1], adjacent[2])
-                        && world.getBlockId(adjacent[0], adjacent[1], adjacent[2]) == 0
-                        && !insidePlayer(player.getHandle(), adjacent[0], adjacent[1], adjacent[2])) {
-                    int placeId = selectedTileId > 0 ? selectedTileId : grassId();
-                    if (placeId > 0) {
-                        interact(world.getHandle(), player.getHandle(), currentTarget);
-                        if (!vintage.loader.VintageGameHooks.blockInteract(
-                                world.getHandle(), player.getHandle(), Integer.valueOf(placeId),
-                                adjacent[0], adjacent[1], adjacent[2], currentTarget.face)) {
-                            world.setBlockId(adjacent[0], adjacent[1], adjacent[2], placeId);
-                        }
-                    }
+                if (adjacent != null) {
+                    placeBlockAt(world, player, adjacent[0], adjacent[1], adjacent[2],
+                            currentTarget.face, inventory, blockRenderer);
                 }
             }
             wasBreakDown = breakDown;
@@ -89,6 +84,79 @@ public final class RubyDungInteraction {
                 System.err.println("[RubyDung-Mod] Interaction tick failed: " + ex);
             }
         }
+    }
+
+    /** Breaks a block at (x, y, z) and adds it to inventory only if the world actually changed. */
+    public static boolean breakBlockAt(vintage.api.VintageWorldAccess world,
+                                       vintage.api.VintagePlayerAccess player,
+                                       int x, int y, int z, int face,
+                                       RubyDungInventory inventory,
+                                       RubyDungBlockRenderer blockRenderer) {
+        if (world == null || !inBounds(world, x, y, z)) return false;
+        int targetId = world.getBlockId(x, y, z);
+        if (targetId == 0) return false;
+        Object playerHandle = player != null ? player.getHandle() : null;
+        if (listener != null) {
+            listener.onBlockInteract(world.getHandle(), playerHandle, x, y, z, face);
+        }
+        if (vintage.loader.VintageGameHooks.blockInteract(
+                world.getHandle(), playerHandle, Integer.valueOf(targetId), x, y, z, face)) {
+            return false;
+        }
+        if (!world.setBlockId(x, y, z, 0)) {
+            return false;
+        }
+        if (blockRenderer != null) {
+            blockRenderer.onBlockChanged(x, y, z, 0);
+        }
+        if (inventory != null && inventory.isValidItemId(targetId)) {
+            inventory.add(targetId, 1);
+        }
+        return true;
+    }
+
+    /**
+     * Places the held hotbar block (or {@link #selectedTileId} if inventory is null)
+     * at (x, y, z). Consumes 1 item from inventory ONLY if placement succeeds.
+     */
+    public static boolean placeBlockAt(vintage.api.VintageWorldAccess world,
+                                       vintage.api.VintagePlayerAccess player,
+                                       int x, int y, int z, int face,
+                                       RubyDungInventory inventory,
+                                       RubyDungBlockRenderer blockRenderer) {
+        if (world == null || !inBounds(world, x, y, z)) return false;
+        if (world.getBlockId(x, y, z) != 0) return false;
+        Object playerHandle = player != null ? player.getHandle() : null;
+        if (playerHandle != null && insidePlayer(playerHandle, x, y, z)) return false;
+
+        int placeId;
+        if (inventory != null) {
+            RubyDungInventory.ItemStack held = inventory.getHeldItem();
+            if (held == null || !inventory.isPlaceableBlock(held.itemId)) {
+                return false;
+            }
+            placeId = held.itemId;
+        } else {
+            placeId = selectedTileId > 0 ? selectedTileId : 1;
+        }
+
+        if (listener != null) {
+            listener.onBlockInteract(world.getHandle(), playerHandle, x, y, z, face);
+        }
+        if (vintage.loader.VintageGameHooks.blockInteract(
+                world.getHandle(), playerHandle, Integer.valueOf(placeId), x, y, z, face)) {
+            return false;
+        }
+        if (!world.setBlockId(x, y, z, placeId)) {
+            return false;
+        }
+        if (inventory != null) {
+            inventory.consumeHeldItem(1);
+        }
+        if (blockRenderer != null) {
+            blockRenderer.onBlockChanged(x, y, z, placeId);
+        }
+        return true;
     }
 
     private static boolean inBounds(vintage.api.VintageWorldAccess world, int x, int y, int z) {

@@ -9,32 +9,36 @@ import vintage.api.VintageMod;
 import vintage.api.VintagePlayerAccess;
 import vintage.api.VintageRegistry;
 import vintage.api.VintageWorldAccess;
+import vintage.loader.Vintage;
 import vintage.loader.VintageGameHooks;
+import vintage.loader.VintageKeybindManager;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Main Vintage mod entry point for RubyDung-Mod.
- * Connects RubyDung's title screen, LevelDB world storage, world generation,
- * block/item registry, and block interaction to Vintage's APIs.
+ * Connects RubyDung's title screen, inventory, custom Ruby Block,
+ * LevelDB world storage, world generation, and block interaction to Vintage APIs.
  */
 public final class RubyDungMod implements VintageMod {
     private static final int KEY_ESCAPE = 1;
     private static final int KEY_1 = 2;
-    private static final int KEY_Q = 16;
     private static final int KEY_E = 18;
+    private static final int KEY_LBRACKET = 26;
+    private static final int KEY_RBRACKET = 27;
     private static final int KEY_F5 = 63;
 
     private VintageContext context;
     private RubyDungBedrockWorldStore worldStore;
     private RubyDungScreenHost screenHost;
-    private final List<VintageBlockDefinition> hotbarBlocks = new ArrayList<VintageBlockDefinition>();
-    private int selectedSlot = 1; // Default to grass (index 1 -> ID 2)
+    private RubyDungInventoryScreen inventoryScreen;
+    private final RubyDungInventory inventory = new RubyDungInventory();
+    private final RubyDungBlockRenderer blockRenderer = new RubyDungBlockRenderer();
     private String activeWorldId;
 
     private boolean wasMenuDown;
+    private boolean wasInventoryDown;
     private boolean wasSaveDown;
     private boolean wasNextDown;
     private boolean wasPrevDown;
@@ -52,11 +56,19 @@ public final class RubyDungMod implements VintageMod {
 
         registerContent(context.registry());
         registerKeybinds(context);
+        inventory.giveStarterItems();
+        syncHeldSelection();
+
+        // Suppress prototype's inverted Mouse.next() click loop so clicks only go through RubyDungInteraction.
+        try {
+            context.input().setGameplayMouseSuppressed(true);
+        } catch (Throwable ignored) {
+        }
 
         this.screenHost = new RubyDungScreenHost(context, this);
+        this.inventoryScreen = new RubyDungInventoryScreen(context, inventory, this);
         context.screens().registerScreen("rubydung:main", screenHost);
-
-        RubyDungInteraction.setSelectedTileId(getSelectedBlock().getNumericId());
+        context.screens().registerScreen("rubydung:inventory", inventoryScreen);
 
         context.on("game.initialized", new VintageEventListener() {
             public void handle(Object data) {
@@ -71,10 +83,27 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
+        context.on("world.render.3d", new VintageEventListener() {
+            public void handle(Object data) {
+                if (context.hasWorld() && context.hasPlayer()) {
+                    blockRenderer.renderCustomBlocks(context.world(), context.player());
+                }
+            }
+        });
+
         context.on("hud.render", new VintageEventListener() {
             public void handle(Object data) {
                 if (data instanceof VintageGameHooks.HudRenderEvent) {
                     onHudRender(((VintageGameHooks.HudRenderEvent) data).getGraphics());
+                }
+            }
+        });
+
+        context.on("block.changed", new VintageEventListener() {
+            public void handle(Object data) {
+                if (data instanceof VintageGameHooks.BlockChangeEvent) {
+                    VintageGameHooks.BlockChangeEvent e = (VintageGameHooks.BlockChangeEvent) data;
+                    blockRenderer.onBlockChanged(e.getX(), e.getY(), e.getZ(), e.isSolid() ? e.getTileId() : 0);
                 }
             }
         });
@@ -89,6 +118,9 @@ public final class RubyDungMod implements VintageMod {
             public void handle(Object data) {
                 RubyDungInteraction.reset();
                 resetInputState();
+                if (context.hasWorld()) {
+                    blockRenderer.rebuildIndex(context.world());
+                }
             }
         });
 
@@ -97,6 +129,7 @@ public final class RubyDungMod implements VintageMod {
                 saveActiveWorld();
                 RubyDungInteraction.reset();
                 resetInputState();
+                blockRenderer.clear();
                 activeWorldId = null;
             }
         });
@@ -108,30 +141,45 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
-        context.log("RubyDung-Mod initialized with " + hotbarBlocks.size() + " registered blocks.");
+        context.log("RubyDung-Mod initialized (7 blocks incl. Ruby Block #7, 36-slot inventory).");
     }
 
     private void resetInputState() {
         wasMenuDown = false;
+        wasInventoryDown = false;
         wasSaveDown = false;
         wasNextDown = false;
         wasPrevDown = false;
     }
 
     private void registerContent(VintageRegistry registry) {
-        hotbarBlocks.clear();
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:stone", "Stone", 1.5f, "blocks/stone.png"), 1));
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:grass", "Grass", 0.6f, "blocks/grass.png"), 2));
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:dirt", "Dirt", 0.5f, "blocks/dirt.png"), 3));
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:cobblestone", "Cobblestone", 2.0f, "blocks/cobblestone.png"), 4));
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:planks", "Wood Planks", 2.0f, "blocks/planks.png"), 5));
-        hotbarBlocks.add(registry.registerBlock(
-                new VintageBlockDefinition("rubydung:sapling", "Sapling", 0.0f, "blocks/sapling.png", false, false), 6));
+        registry.registerBlock(new VintageBlockDefinition(
+                "rubydung:stone", "Stone", 1.5f, "blocks/stone.png"), RubyDungBlockRenderer.ID_STONE);
+        registry.registerBlock(new VintageBlockDefinition(
+                "rubydung:grass", "Grass", 0.6f, "blocks/grass.png"), RubyDungBlockRenderer.ID_GRASS);
+        registry.registerBlock(new VintageBlockDefinition(
+                "rubydung:dirt", "Dirt", 0.5f, "blocks/dirt.png"), RubyDungBlockRenderer.ID_DIRT);
+
+        VintageBlockDefinition cobble = new VintageBlockDefinition(
+                "rubydung:cobblestone", "Cobblestone", 2.0f, "blocks/cobblestone.png");
+        cobble.setUsesCustomRenderer(true);
+        registry.registerBlock(cobble, RubyDungBlockRenderer.ID_COBBLESTONE);
+
+        VintageBlockDefinition planks = new VintageBlockDefinition(
+                "rubydung:planks", "Wood Planks", 2.0f, "blocks/planks.png");
+        planks.setUsesCustomRenderer(true);
+        registry.registerBlock(planks, RubyDungBlockRenderer.ID_PLANKS);
+
+        VintageBlockDefinition sapling = new VintageBlockDefinition(
+                "rubydung:sapling", "Sapling", 0.0f, "blocks/sapling.png", false, false);
+        sapling.setUsesCustomRenderer(true);
+        registry.registerBlock(sapling, RubyDungBlockRenderer.ID_SAPLING);
+
+        // New functional demonstration custom block
+        VintageBlockDefinition rubyBlock = new VintageBlockDefinition(
+                "rubydung:ruby_block", "Ruby Block", 3.0f, "blocks/ruby_block.png", true, true);
+        rubyBlock.setUsesCustomRenderer(true);
+        registry.registerBlock(rubyBlock, RubyDungBlockRenderer.ID_RUBY_BLOCK);
 
         registry.registerItem(new VintageItemDefinition("rubydung:pickaxe", "Pickaxe", 1));
         registry.registerItem(new VintageItemDefinition("rubydung:shovel", "Shovel", 1));
@@ -139,15 +187,27 @@ public final class RubyDungMod implements VintageMod {
 
     private void registerKeybinds(VintageContext context) {
         context.registerKeybind("rubydung.menu", "Pause / Main Menu", KEY_ESCAPE, 0);
+        context.registerKeybind("rubydung.inventory", "Open Inventory", KEY_E, 0);
         context.registerKeybind("rubydung.save", "Save World", KEY_F5, 0);
-        context.registerKeybind("rubydung.slot_next", "Next Block", KEY_E, 0);
-        context.registerKeybind("rubydung.slot_prev", "Previous Block", KEY_Q, 0);
+        context.registerKeybind("rubydung.slot_next", "Next Hotbar Slot", KEY_RBRACKET, 0);
+        context.registerKeybind("rubydung.slot_prev", "Previous Hotbar Slot", KEY_LBRACKET, 0);
+    }
+
+    int getInventoryKeyCode() {
+        List<VintageKeybindManager.BindingInfo> binds = Vintage.getKeybinds();
+        for (int i = 0; i < binds.size(); i++) {
+            if ("rubydung.inventory".equals(binds.get(i).getId())) {
+                return binds.get(i).getKeyCode();
+            }
+        }
+        return KEY_E;
     }
 
     private void onGameTick() {
         if (hudNoticeTicks > 0) hudNoticeTicks--;
         if (context.screens().isScreenOpen()) {
             wasMenuDown = context.isKeybindPressed("rubydung.menu");
+            wasInventoryDown = context.isKeybindPressed("rubydung.inventory");
             return;
         }
 
@@ -160,34 +220,73 @@ public final class RubyDungMod implements VintageMod {
         }
         wasMenuDown = menuDown;
 
+        int invKey = getInventoryKeyCode();
+        boolean invDown = context.isKeybindPressed("rubydung.inventory") || context.input().isKeyDown(invKey);
+        if (invDown && !wasInventoryDown) {
+            context.screens().openScreen("rubydung:inventory");
+            wasInventoryDown = true;
+            return;
+        }
+        wasInventoryDown = invDown;
+
         boolean saveDown = context.isKeybindPressed("rubydung.save") || context.input().isKeyDown(KEY_F5);
         if (saveDown && !wasSaveDown) {
-            if (saveActiveWorld()) {
-                showNotice("World saved");
-            }
+            if (saveActiveWorld()) showNotice("World & inventory saved");
         }
         wasSaveDown = saveDown;
 
         boolean nextDown = context.isKeybindPressed("rubydung.slot_next");
         if (nextDown && !wasNextDown) {
-            selectSlot((selectedSlot + 1) % hotbarBlocks.size());
+            inventory.cycleHotbarSlot(1);
+            onHotbarChanged();
         }
         wasNextDown = nextDown;
 
         boolean prevDown = context.isKeybindPressed("rubydung.slot_prev");
         if (prevDown && !wasPrevDown) {
-            selectSlot((selectedSlot - 1 + hotbarBlocks.size()) % hotbarBlocks.size());
+            inventory.cycleHotbarSlot(-1);
+            onHotbarChanged();
         }
         wasPrevDown = prevDown;
 
-        for (int i = 0; i < hotbarBlocks.size() && i < 9; i++) {
+        int wheel = context.input().getMouseDWheel();
+        if (wheel > 0) {
+            inventory.cycleHotbarSlot(-1);
+            onHotbarChanged();
+        } else if (wheel < 0) {
+            inventory.cycleHotbarSlot(1);
+            onHotbarChanged();
+        }
+
+        for (int i = 0; i < RubyDungInventory.HOTBAR_SIZE; i++) {
             if (context.input().isKeyDown(KEY_1 + i)) {
-                selectSlot(i);
+                if (inventory.getSelectedSlot() != i) {
+                    inventory.selectHotbarSlot(i);
+                    onHotbarChanged();
+                }
             }
         }
 
         if (context.hasWorld() && context.hasPlayer()) {
-            RubyDungInteraction.tick(context.world(), context.player(), context.input());
+            RubyDungInteraction.tick(context.world(), context.player(), context.input(), inventory, blockRenderer);
+            syncHeldSelection();
+        }
+    }
+
+    private void onHotbarChanged() {
+        syncHeldSelection();
+        RubyDungInventory.ItemStack held = inventory.getHeldItem();
+        if (held != null) {
+            showNotice(inventory.getItemName(held.itemId) + " x" + held.count);
+        } else {
+            showNotice("Empty hand");
+        }
+    }
+
+    void syncHeldSelection() {
+        RubyDungInventory.ItemStack held = inventory.getHeldItem();
+        if (held != null && inventory.isPlaceableBlock(held.itemId)) {
+            RubyDungInteraction.setSelectedTileId(held.itemId);
         }
     }
 
@@ -200,37 +299,36 @@ public final class RubyDungMod implements VintageMod {
         int w = graphics.getWidth();
         int h = graphics.getHeight();
 
-        // Compact hotbar at bottom center
-        int slotW = 54;
-        int slotH = 22;
-        int totalW = hotbarBlocks.size() * slotW;
+        // 9-slot hotbar synchronized directly with RubyDungInventory
+        int slotSize = 40;
+        int gap = 3;
+        int totalW = RubyDungInventory.HOTBAR_SIZE * slotSize + (RubyDungInventory.HOTBAR_SIZE - 1) * gap;
         int startX = (w - totalW) / 2;
-        int y = h - slotH - 8;
+        int y = h - slotSize - 10;
 
-        for (int i = 0; i < hotbarBlocks.size(); i++) {
-            int sx = startX + i * slotW;
-            boolean active = (i == selectedSlot);
-            graphics.fillRect(sx, y, slotW - 2, slotH, active ? 0xCC3B5370 : 0xAA182028);
-            graphics.drawRectOutline(sx, y, slotW - 2, slotH, active ? 2.0f : 1.0f,
-                    active ? 0xFFFFFFFF : 0xFF708090);
-            String shortName = hotbarBlocks.get(i).getName();
-            if (shortName.length() > 7) shortName = shortName.substring(0, 7);
-            graphics.drawText((i + 1) + ":" + shortName, sx + 4, y + 6, 1.0f,
-                    active ? 0xFFFFFFA0 : 0xFFD0D8E0);
+        for (int i = 0; i < RubyDungInventory.HOTBAR_SIZE; i++) {
+            int sx = startX + i * (slotSize + gap);
+            boolean active = (i == inventory.getSelectedSlot());
+            graphics.fillRect(sx, y, slotSize, slotSize, active ? 0xCC2C3E50 : 0xAA141A21);
+            graphics.drawRectOutline(sx, y, slotSize, slotSize, active ? 2.5f : 1.0f,
+                    active ? 0xFFFFD54F : 0xFF708090);
+
+            RubyDungInventory.ItemStack stack = inventory.getSlot(i);
+            if (stack != null) {
+                int color = RubyDungBlockRenderer.iconColor(stack.itemId);
+                graphics.fillRect(sx + 8, y + 6, slotSize - 16, slotSize - 18, color);
+                graphics.drawRectOutline(sx + 8, y + 6, slotSize - 16, slotSize - 18, 1.0f, 0xAA000000);
+                String qty = Integer.toString(stack.count);
+                int qw = graphics.measureTextWidth(qty, 1.1f);
+                graphics.drawText(qty, sx + slotSize - qw - 3, y + slotSize - 10, 1.1f, 0xFFFFFFFF);
+            }
+            graphics.drawText(Integer.toString(i + 1), sx + 3, y + 2, 1.0f, 0xFF90A4AE);
         }
 
         if (hudNoticeTicks > 0 && hudNotice != null && !hudNotice.isEmpty()) {
-            int nw = graphics.measureTextWidth(hudNotice, 1.5f);
-            graphics.drawText(hudNotice, (w - nw) / 2.0f, y - 22.0f, 1.5f, 0xFF90EE90);
+            int nw = graphics.measureTextWidth(hudNotice, 1.4f);
+            graphics.drawText(hudNotice, (w - nw) / 2.0f, y - 22.0f, 1.4f, 0xFFFFE082);
         }
-    }
-
-    private void selectSlot(int index) {
-        if (hotbarBlocks.isEmpty()) return;
-        selectedSlot = Math.max(0, Math.min(hotbarBlocks.size() - 1, index));
-        VintageBlockDefinition block = hotbarBlocks.get(selectedSlot);
-        RubyDungInteraction.setSelectedTileId(block.getNumericId());
-        showNotice("Selected: " + block.getName());
     }
 
     private void showNotice(String text) {
@@ -238,8 +336,12 @@ public final class RubyDungMod implements VintageMod {
         this.hudNoticeTicks = 90;
     }
 
-    public VintageBlockDefinition getSelectedBlock() {
-        return hotbarBlocks.get(selectedSlot);
+    public RubyDungInventory getInventory() {
+        return inventory;
+    }
+
+    public RubyDungBlockRenderer getBlockRenderer() {
+        return blockRenderer;
     }
 
     public RubyDungBedrockWorldStore getWorldStore() {
@@ -248,6 +350,33 @@ public final class RubyDungMod implements VintageMod {
 
     public void setActiveWorldId(String worldId) {
         this.activeWorldId = worldId;
+    }
+
+    void onWorldCreatedInStore(String worldId, VintageWorldAccess world) {
+        this.activeWorldId = worldId;
+        blockRenderer.rebuildIndex(world);
+        RubyDungInteraction.reset();
+        resetInputState();
+    }
+
+    void onWorldLoadedFromStore(String worldId, VintageWorldAccess world) {
+        this.activeWorldId = worldId;
+        blockRenderer.rebuildIndex(world);
+        try {
+            byte[] rawInv = worldStore.loadInventory(worldId);
+            if (rawInv == null || !inventory.decode(rawInv)) {
+                inventory.giveStarterItems();
+                if (rawInv != null) {
+                    context.log("Saved inventory was invalid/corrupted; initialized starter inventory.");
+                }
+            }
+        } catch (IOException ex) {
+            context.log("Could not load inventory for " + worldId + ": " + ex.getMessage());
+            inventory.giveStarterItems();
+        }
+        syncHeldSelection();
+        RubyDungInteraction.reset();
+        resetInputState();
     }
 
     public boolean hasLoadedWorldSession() {
@@ -260,7 +389,8 @@ public final class RubyDungMod implements VintageMod {
             VintageWorldAccess world = context.world();
             VintagePlayerAccess player = context.hasPlayer() ? context.player() : null;
             RubyDungWorldStore.WorldData data = RubyDungWorldGenerator.captureWorldData(world, player);
-            worldStore.save(activeWorldId, data);
+            byte[] invBytes = inventory.encode();
+            worldStore.save(activeWorldId, data, invBytes);
             return true;
         } catch (IOException ex) {
             context.log("Failed to save world " + activeWorldId + ": " + ex.getMessage());
