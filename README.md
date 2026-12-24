@@ -18,7 +18,25 @@ RubyDung-Mod is the gameplay-modification project for the original RubyDung / `r
 
 ## Build and Integration Test
 
-Build `vintage` first (`./build.sh` in `../vintage`), then build and test `RubyDung-Mod`:
+RubyDung-Mod compiles against Vintage's **private Maven dependency**. It does not check out Vintage's source repository, build a second copy of the loader, or bundle Vintage classes into the mod.
+
+Maven coordinates: `dev.afcreeper:vintage-loader:1.0.0` from `https://maven.pkg.github.com/afcreeper/vintage`. The dependency uses `provided` scope because Vintage supplies these classes at runtime.
+
+To build locally, first make sure your GitHub account has access to the private Vintage package, then configure Maven credentials in `~/.m2/settings.xml` (use a token with `read:packages`; do not commit the token):
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>YOUR_GITHUB_USERNAME</username>
+      <password>YOUR_READ_PACKAGES_TOKEN</password>
+    </server>
+  </servers>
+</settings>
+```
+
+Then run:
 
 ```sh
 mvn -B clean test-compile package
@@ -28,7 +46,9 @@ java -Drubydung.mod.jar=target/rubydung-mod-0.1.0.jar \
      rubydung.mod.RubyDungIntegrationTest
 ```
 
-`maven-shade-plugin` bundles `org.iq80.leveldb` into `target/rubydung-mod-0.1.0.jar` while excluding `vintage:vintage-loader` so the Vintage API is never duplicated inside the mod JAR.
+The GitHub Actions workflow uses the repository's `GITHUB_TOKEN` with `packages: read`. The private Vintage package must grant the `afcreeper/RubyDung-Mod` repository access in its **Package settings → Manage Actions access**. Vintage publishes its compiled loader package from a version tag such as `v1.0.0`; the Vintage source repository remains private.
+
+`maven-shade-plugin` bundles `org.iq80.leveldb` into the mod JAR while excluding `dev.afcreeper:vintage-loader`. The workflow artifact contains only `RubyDung-Mod.jar` at its root.
 
 ## Installation and Launch
 
