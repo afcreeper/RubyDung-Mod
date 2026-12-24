@@ -56,6 +56,15 @@ public final class RubyDungInteraction {
                             vintage.api.VintageInput input,
                             RubyDungInventory inventory,
                             RubyDungBlockRenderer blockRenderer) {
+        tick(world, player, input, inventory, blockRenderer, null);
+    }
+
+    public static void tick(vintage.api.VintageWorldAccess world,
+                            vintage.api.VintagePlayerAccess player,
+                            vintage.api.VintageInput input,
+                            RubyDungInventory inventory,
+                            RubyDungBlockRenderer blockRenderer,
+                            RubyDungDroppedItemManager droppedItems) {
         if (world == null || player == null || input == null) {
             reset();
             return;
@@ -67,7 +76,7 @@ public final class RubyDungInteraction {
 
             if (currentTarget != null && breakDown && !wasBreakDown) {
                 breakBlockAt(world, player, currentTarget.x, currentTarget.y, currentTarget.z,
-                        currentTarget.face, inventory, blockRenderer);
+                        currentTarget.face, inventory, blockRenderer, droppedItems);
             }
             if (currentTarget != null && placeDown && !wasPlaceDown) {
                 int[] adjacent = currentTarget.adjacent;
