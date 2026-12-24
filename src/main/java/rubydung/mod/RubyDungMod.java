@@ -86,6 +86,16 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
+        // Keep the prototype camera projection dimensions and OpenGL viewport
+        // synchronized with the actual window size before each frame. The
+        // prototype initializes these dimensions once, so resizing can stretch
+        // the 3D view unless the mod refreshes them.
+        context.on("game.render.before", new VintageEventListener() {
+            public void handle(Object data) {
+                syncCameraViewport(data);
+            }
+        });
+
         context.on("world.render.3d", new VintageEventListener() {
             public void handle(Object data) {
                 if (context.hasWorld() && context.hasPlayer()) {
@@ -149,6 +159,32 @@ public final class RubyDungMod implements VintageMod {
         });
 
         context.log("RubyDung-Mod initialized (logical block ID registry, 36-slot inventory).");
+    }
+
+    private void syncCameraViewport(Object game) {
+        try {
+            Class<?> display = Class.forName("org.lwjgl.opengl.Display");
+            int width = ((Integer) display.getMethod("getWidth").invoke(null)).intValue();
+            int height = ((Integer) display.getMethod("getHeight").invoke(null)).intValue();
+            if (width <= 0 || height <= 0) return;
+
+            if (game != null) {
+                java.lang.reflect.Field widthField = game.getClass().getDeclaredField("width");
+                java.lang.reflect.Field heightField = game.getClass().getDeclaredField("height");
+                widthField.setAccessible(true);
+                heightField.setAccessible(true);
+                if (widthField.getInt(game) != width) widthField.setInt(game, width);
+                if (heightField.getInt(game) != height) heightField.setInt(game, height);
+            }
+
+            Class<?> gl11 = Class.forName("org.lwjgl.opengl.GL11");
+            gl11.getMethod("glViewport", int.class, int.class, int.class, int.class)
+                    .invoke(null, 0, 0, width, height);
+        } catch (Throwable ex) {
+            if (context != null) {
+                context.log("Could not synchronize RubyDung camera viewport: " + ex.getMessage());
+            }
+        }
     }
 
     private void resetInputState() {
