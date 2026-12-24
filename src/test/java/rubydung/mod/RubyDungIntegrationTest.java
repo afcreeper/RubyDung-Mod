@@ -77,8 +77,12 @@ public final class RubyDungIntegrationTest {
         renderer.rebuildIndex(worldAccess);
         check(worldAccess.getBlockId(0, 3, 0) == 2, "Flat top layer should be grass (ID 2)");
         check(worldAccess.getBlockId(0, 2, 0) == 3, "Flat subsurface should be dirt (ID 3)");
-        check(worldAccess.getBlockId(0, 0, 0) == 1, "Flat bottom layer should be stone (ID 1)");
+        check(worldAccess.getBlockId(0, 0, 0) == RubyDungBlockRenderer.ID_BEDROCK,
+                "Flat bottom layer should be unbreakable bedrock (ID 8)");
         check(worldAccess.getBlockId(0, 4, 0) == 0, "Above flat layers should be empty (ID 0)");
+        check(worldAccess.getBlockId(0, 1, 0) == 3, "Layer above bedrock should remain dirt");
+        check(!RubyDungInteraction.breakBlockAt(worldAccess, playerAccess, 0, 0, 0, 1, inv, renderer),
+                "Bedrock must not be breakable");
         check(renderer.trackedCount() == 0, "FLAT world should have no custom blocks initially");
 
         // Test block placement & breaking integrated with RubyDungInventory & Ruby Block #7
