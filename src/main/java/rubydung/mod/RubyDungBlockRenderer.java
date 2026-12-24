@@ -96,7 +96,12 @@ public final class RubyDungBlockRenderer {
     }
 
     public void renderCustomBlocks(VintageWorldAccess world, VintagePlayerAccess player) {
+        renderCustomBlocks(world, player, 1.0f);
+    }
+
+    public void renderCustomBlocks(VintageWorldAccess world, VintagePlayerAccess player, float daylightFactor) {
         if (world == null || player == null) return;
+        float ambient = Math.max(0.12f, Math.min(1.0f, daylightFactor));
         Long[] snapshot;
         synchronized (this) {
             if (customCoords.isEmpty()) return;
@@ -132,7 +137,7 @@ public final class RubyDungBlockRenderer {
                     synchronized (this) { customCoords.remove(snapshot[i]); }
                     continue;
                 }
-                float light = world.getBrightness(x, y, z);
+                float light = world.getBrightness(x, y, z) * ambient;
                 if (id == ID_SAPLING) {
                     drawSapling(gl, x, y, z, light);
                 } else {
