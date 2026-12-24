@@ -16,7 +16,9 @@ import java.util.Set;
  * of custom blocks rather than total world volume.
  */
 public final class RubyDungBlockRenderer {
-    public static final int ID_STONE = 1;
+    public static final int ID_ROCK = 1;
+    /** @deprecated The original RubyDung block is named Rock, not Stone. */
+    @Deprecated public static final int ID_STONE = ID_ROCK;
     public static final int ID_GRASS = 2;
     public static final int ID_DIRT = 3;
     public static final int ID_COBBLESTONE = 4;
@@ -45,7 +47,7 @@ public final class RubyDungBlockRenderer {
     /** Returns an ARGB preview swatch color for hotbar/inventory icons. */
     public static int iconColor(int itemId) {
         switch (itemId) {
-            case ID_STONE: return 0xFF888C92;
+            case ID_ROCK: return 0xFF888C92;
             case ID_GRASS: return 0xFF56A844;
             case ID_DIRT: return 0xFF8C6239;
             case ID_COBBLESTONE: return 0xFF6B6F75;
