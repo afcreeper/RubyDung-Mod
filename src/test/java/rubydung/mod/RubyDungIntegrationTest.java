@@ -1,5 +1,6 @@
 package rubydung.mod;
 
+import vintage.api.VintageBlockDefinition;
 import vintage.api.VintagePlayerAccess;
 import vintage.api.VintageWorldAccess;
 import vintage.loader.VintageBootstrap;
@@ -35,6 +36,7 @@ public final class RubyDungIntegrationTest {
 
         verifyPackaging(modJar);
         testInventoryDataModel();
+        testBlockRegistry();
         testDroppedItemEntities();
 
         Path gameDir = Files.createTempDirectory("rubydung-integration-test");
@@ -191,6 +193,35 @@ public final class RubyDungIntegrationTest {
         System.out.println("RubyDung-Mod integration tests passed.");
     }
 
+    private static void testBlockRegistry() {
+        RubyDungBlockRegistry registry = new RubyDungBlockRegistry();
+        check(RubyDungBlockRegistry.AIR_ID.equals("0000000")
+                && registry.getStorageId("0000000") == 0
+                && "0000000".equals(registry.getLogicalId(0)),
+                "Air must use logical ID 0000000 and storage ID 0");
+
+        VintageBlockDefinition bedrock = new VintageBlockDefinition(
+                "test:bedrock", "Bedrock", -1.0f, "textures/bedrock.png", true, true);
+        registry.registerBlock("0000001", 8, bedrock);
+        check(registry.getStorageId("0000001") == 8
+                && "0000001".equals(registry.getLogicalId(8)),
+                "Bedrock logical ID must map to its byte-sized storage slot");
+
+        VintageBlockDefinition modBlock = new VintageBlockDefinition(
+                "test:long_id", "Long ID Block", 1.0f, "textures/test.png");
+        int allocated = registry.registerBlock("123456789", modBlock);
+        check(allocated >= 1 && allocated <= 255
+                && "123456789".equals(registry.getLogicalId(allocated)),
+                "Modders must be able to register logical IDs longer than seven digits");
+
+        expectIllegal(() -> registry.registerBlock("0000001", 9,
+                new VintageBlockDefinition("test:duplicate", "Duplicate", 1.0f, "test.png")));
+        expectIllegal(() -> registry.registerBlock("0000002", 8,
+                new VintageBlockDefinition("test:duplicate_slot", "Duplicate Slot", 1.0f, "test.png")));
+        expectIllegal(() -> registry.registerBlock("12x4567",
+                new VintageBlockDefinition("test:bad", "Bad", 1.0f, "test.png")));
+    }
+
     private static void testDroppedItemEntities() throws IOException {
         PrototypeLevelFixture level = new PrototypeLevelFixture(12, 12, 12);
         level.setTile(4, 3, 4, 1);
@@ -309,6 +340,7 @@ public final class RubyDungIntegrationTest {
         boolean hasInventory = false;
         boolean hasInventoryScreen = false;
         boolean hasBlockRenderer = false;
+        boolean hasBlockRegistry = false;
         boolean hasDroppedItems = false;
         boolean hasLevelDb = false;
         boolean hasVintageClasses = false;
@@ -321,6 +353,7 @@ public final class RubyDungIntegrationTest {
                 if ("rubydung/mod/RubyDungInventory.class".equals(name)) hasInventory = true;
                 if ("rubydung/mod/RubyDungInventoryScreen.class".equals(name)) hasInventoryScreen = true;
                 if ("rubydung/mod/RubyDungBlockRenderer.class".equals(name)) hasBlockRenderer = true;
+                if ("rubydung/mod/RubyDungBlockRegistry.class".equals(name)) hasBlockRegistry = true;
                 if ("rubydung/mod/RubyDungDroppedItemManager.class".equals(name)) hasDroppedItems = true;
                 if (name.startsWith("org/iq80/leveldb/")) hasLevelDb = true;
                 if (name.startsWith("vintage/")) hasVintageClasses = true;
@@ -331,6 +364,7 @@ public final class RubyDungIntegrationTest {
         check(hasInventory, "JAR is missing RubyDungInventory.class");
         check(hasInventoryScreen, "JAR is missing RubyDungInventoryScreen.class");
         check(hasBlockRenderer, "JAR is missing RubyDungBlockRenderer.class");
+        check(hasBlockRegistry, "JAR is missing RubyDungBlockRegistry.class");
         check(hasDroppedItems, "JAR is missing RubyDungDroppedItemManager.class");
         check(hasLevelDb, "JAR is missing shaded org/iq80/leveldb classes");
         check(!hasVintageClasses, "JAR must NOT bundle vintage/ loader or API classes");
