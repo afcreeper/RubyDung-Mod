@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  packages: read
 
 jobs:
   build:
@@ -18,39 +19,25 @@ jobs:
     steps:
       - name: Check out RubyDung-Mod
         uses: actions/checkout@v4
-        with:
-          path: RubyDung-Mod
 
-      - name: Check out Vintage
-        uses: actions/checkout@v4
-        with:
-          repository: afcreeper/vintage
-          ref: main
-          path: vintage
-          # Vintage is private; add a fine-grained PAT as VINTAGE_REPO_TOKEN.
-          token: ${{ secrets.VINTAGE_REPO_TOKEN }}
-
-      - name: Set up Java 8
+      - name: Set up Java 8 and authenticate to private Vintage package
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
           cache: maven
           cache-dependency-path: RubyDung-Mod/pom.xml
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: VINTAGE_PACKAGES_TOKEN
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          VINTAGE_PACKAGES_TOKEN: ${{ secrets.VINTAGE_PACKAGES_TOKEN }}
 
-      - name: Build Vintage dependency
-        working-directory: vintage
-        run: |
-          chmod +x build.sh
-          ./build.sh
-          test -f build/vintage.jar
-
-      - name: Build RubyDung-Mod
-        working-directory: RubyDung-Mod
-        run: mvn -B clean package
+      - name: Build RubyDung-Mod against Vintage
+        run: mvn -B -f pom.xml clean package
 
       - name: Prepare and verify the single mod JAR
-        working-directory: RubyDung-Mod
         shell: bash
         run: |
           set -euo pipefail
@@ -72,21 +59,19 @@ jobs:
           test "$(find dist -maxdepth 1 -type d | wc -l)" -eq 1
           echo "Verified output: dist/RubyDung-Mod.jar"
 
-      # GitHub Actions artifacts download as an archive, but its contents
-      # are exactly one JAR at the archive root—no target/dist folders.
+      # The artifact archive contains exactly one JAR at its root.
       - name: Upload the mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: RubyDung-Mod
-          path: RubyDung-Mod/dist/RubyDung-Mod.jar
+          path: dist/RubyDung-Mod.jar
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
 
-      # A tagged build also attaches the actual .jar file to a GitHub Release.
       - name: Publish JAR to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: RubyDung-Mod/dist/RubyDung-Mod.jar
+          files: dist/RubyDung-Mod.jar
           fail_on_unmatched_files: true
