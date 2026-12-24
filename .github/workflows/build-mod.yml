@@ -29,10 +29,10 @@ jobs:
           cache-dependency-path: RubyDung-Mod/pom.xml
           server-id: github
           server-username: GITHUB_ACTOR
-          server-password: VINTAGE_PACKAGES_TOKEN
+          server-password: GITHUB_TOKEN
         env:
           GITHUB_ACTOR: ${{ github.actor }}
-          VINTAGE_PACKAGES_TOKEN: ${{ secrets.VINTAGE_PACKAGES_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build RubyDung-Mod against Vintage
         run: mvn -B -f pom.xml clean package
