@@ -60,6 +60,13 @@ public final class RubyDungWorldGenerator {
             }
         }
 
+        // Bedrock forms the unbreakable bottom layer in every generated world type.
+        for (int z = 0; z < h; z++) {
+            for (int x = 0; x < w; x++) {
+                blocks[z * w + x] = (byte) RubyDungBlockRenderer.ID_BEDROCK;
+            }
+        }
+
         world.setBlocks(blocks);
         int spawnX = w / 2;
         int spawnZ = h / 2;
