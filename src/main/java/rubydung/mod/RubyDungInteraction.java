@@ -113,6 +113,7 @@ public final class RubyDungInteraction {
         if (world == null || !inBounds(world, x, y, z)) return false;
         int targetId = world.getBlockId(x, y, z);
         if (targetId == 0) return false;
+        if (targetId == RubyDungBlockRenderer.ID_BEDROCK) return false;
         Object playerHandle = player != null ? player.getHandle() : null;
         if (listener != null) {
             listener.onBlockInteract(world.getHandle(), playerHandle, x, y, z, face);
