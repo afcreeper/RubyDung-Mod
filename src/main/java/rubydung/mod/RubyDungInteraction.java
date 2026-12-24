@@ -127,13 +127,12 @@ public final class RubyDungInteraction {
         if (blockRenderer != null) {
             blockRenderer.onBlockChanged(x, y, z, 0);
         }
-        if (inventory != null && inventory.isValidItemId(targetId)) {
-            int leftover = inventory.add(targetId, 1);
-            if (leftover > 0 && droppedItems != null) {
-                droppedItems.spawn(targetId, leftover, x + 0.5, y + 0.25, z + 0.5);
-            }
-        } else if (droppedItems != null) {
+        if (droppedItems != null && (inventory == null || inventory.isValidItemId(targetId))) {
+            // Every broken block becomes a world entity; pickup happens only on contact.
             droppedItems.spawn(targetId, 1, x + 0.5, y + 0.25, z + 0.5);
+        } else if (inventory != null && inventory.isValidItemId(targetId)) {
+            // Compatibility path for callers using the legacy overload without an entity manager.
+            inventory.add(targetId, 1);
         }
         return true;
     }
