@@ -145,7 +145,7 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
-        context.log("RubyDung-Mod initialized (7 blocks incl. Ruby Block #7, 36-slot inventory).");
+        context.log("RubyDung-Mod initialized (8 blocks incl. Bedrock #8, 36-slot inventory).");
     }
 
     private void resetInputState() {
@@ -184,6 +184,11 @@ public final class RubyDungMod implements VintageMod {
                 "rubydung:ruby_block", "Ruby Block", 3.0f, "blocks/ruby_block.png", true, true);
         rubyBlock.setUsesCustomRenderer(true);
         registry.registerBlock(rubyBlock, RubyDungBlockRenderer.ID_RUBY_BLOCK);
+
+        VintageBlockDefinition bedrock = new VintageBlockDefinition(
+                "rubydung:bedrock", "Bedrock", -1.0f, "textures/bedrock.png", true, true);
+        bedrock.setUsesCustomRenderer(true);
+        registry.registerBlock(bedrock, RubyDungBlockRenderer.ID_BEDROCK);
 
         registry.registerItem(new VintageItemDefinition("rubydung:pickaxe", "Pickaxe", 1));
         registry.registerItem(new VintageItemDefinition("rubydung:shovel", "Shovel", 1));
