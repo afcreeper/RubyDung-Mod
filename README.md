@@ -4,7 +4,7 @@ RubyDung-Mod is the gameplay-modification project for the original RubyDung / `r
 
 ## Architecture and Vintage Integration
 
-`src/main/resources/META-INF/vintage.mod` declares the `rubydung` mod (`rubydung.mod.RubyDungMod`), requesting `events`, `world`, `content`, `graphics`, `graphics.opengl`, `assets`, `input`, `ui`, and `storage`.
+`src/main/resources/pack.mcmeta` declares the `rubydung` mod (`rubydung.mod.RubyDungMod`) and requests the `events`, `world`, `content`, `graphics`, `graphics.opengl`, `assets`, `input`, `ui`, and `storage` capabilities.
 
 - **`RubyDungMod.java`**: Vintage entry point (`VintageMod`). Registers RubyDung blocks (`stone #1`, `grass #2`, `dirt #3`, `cobblestone #4`, `planks #5`, `sapling #6`, and the new custom **`ruby_block #7`**) and items (`pickaxe`, `shovel`), suppresses the prototype's inverted legacy `Mouse.next()` click handler, registers keybinds (`ESC` menu, `E` inventory, `F5` save, `[`/`]` & `1`–`9` & mouse wheel hotbar selection), opens the title screen on `game.initialized`, renders custom 3D blocks on `world.render.3d`, renders the crosshair and 9-slot hotbar on `hud.render`, and persists world + inventory data on `world.save.before` / `world.unloaded`.
 - **`RubyDungInventory.java`**: Validated 36-slot inventory data model (slots `0..8` hotbar, `9..35` main storage) supporting item IDs, max stack sizes (blocks `64`, tools `1`), add/remove/contains/canAdd, move/combine/swap/split/single-item transfers, starter kit (including 16 `Ruby Block`s in slot 7), and magic/versioned binary serialization.
