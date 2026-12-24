@@ -209,6 +209,11 @@ public final class RubyDungMod implements VintageMod {
 
     private void onGameTick() {
         if (hudNoticeTicks > 0) hudNoticeTicks--;
+        // Vintage's game.tick.end callback is one simulation tick (20 ticks per second).
+        // Age dropped items while the world is loaded, including while a menu is open.
+        if (context.hasWorld()) {
+            droppedItems.tick(context.world(), context.hasPlayer() ? context.player() : null, inventory);
+        }
         if (context.screens().isScreenOpen()) {
             wasMenuDown = context.isKeybindPressed("rubydung.menu");
             wasInventoryDown = context.isKeybindPressed("rubydung.inventory");
@@ -273,7 +278,6 @@ public final class RubyDungMod implements VintageMod {
 
         if (context.hasWorld() && context.hasPlayer()) {
             RubyDungInteraction.tick(context.world(), context.player(), context.input(), inventory, blockRenderer, droppedItems);
-            droppedItems.tick(context.world(), context.player(), inventory);
             syncHeldSelection();
         }
     }
