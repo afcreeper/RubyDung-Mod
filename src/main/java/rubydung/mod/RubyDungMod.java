@@ -36,6 +36,7 @@ public final class RubyDungMod implements VintageMod {
     private final RubyDungInventory inventory = new RubyDungInventory();
     private final RubyDungBlockRenderer blockRenderer = new RubyDungBlockRenderer();
     private final RubyDungDroppedItemManager droppedItems = new RubyDungDroppedItemManager();
+    private final RubyDungBlockRegistry blockRegistry = new RubyDungBlockRegistry();
     private String activeWorldId;
 
     private boolean wasMenuDown;
@@ -145,7 +146,7 @@ public final class RubyDungMod implements VintageMod {
             }
         });
 
-        context.log("RubyDung-Mod initialized (8 blocks incl. Bedrock #8, 36-slot inventory).");
+        context.log("RubyDung-Mod initialized (logical block ID registry, 36-slot inventory).");
     }
 
     private void resetInputState() {
@@ -157,39 +158,40 @@ public final class RubyDungMod implements VintageMod {
     }
 
     private void registerContent(VintageRegistry registry) {
-        registry.registerBlock(new VintageBlockDefinition(
-                "rubydung:stone", "Stone", 1.5f, "blocks/stone.png"), RubyDungBlockRenderer.ID_STONE);
-        registry.registerBlock(new VintageBlockDefinition(
-                "rubydung:grass", "Grass", 0.6f, "blocks/grass.png"), RubyDungBlockRenderer.ID_GRASS);
-        registry.registerBlock(new VintageBlockDefinition(
-                "rubydung:dirt", "Dirt", 0.5f, "blocks/dirt.png"), RubyDungBlockRenderer.ID_DIRT);
+        // Public IDs are decimal strings; storage IDs remain byte-sized for the prototype.
+        blockRegistry.registerBlock("0000008", RubyDungBlockRenderer.ID_ROCK,
+                new VintageBlockDefinition("rubydung:rock", "Rock", 1.5f, "blocks/stone.png"));
+        blockRegistry.registerBlock("0000002", RubyDungBlockRenderer.ID_GRASS,
+                new VintageBlockDefinition("rubydung:grass", "Grass Block", 0.6f, "blocks/grass.png"));
+        blockRegistry.registerBlock("0000003", RubyDungBlockRenderer.ID_DIRT,
+                new VintageBlockDefinition("rubydung:dirt", "Dirt", 0.5f, "blocks/dirt.png"));
 
         VintageBlockDefinition cobble = new VintageBlockDefinition(
                 "rubydung:cobblestone", "Cobblestone", 2.0f, "blocks/cobblestone.png");
         cobble.setUsesCustomRenderer(true);
-        registry.registerBlock(cobble, RubyDungBlockRenderer.ID_COBBLESTONE);
+        blockRegistry.registerBlock("0000004", RubyDungBlockRenderer.ID_COBBLESTONE, cobble);
 
         VintageBlockDefinition planks = new VintageBlockDefinition(
                 "rubydung:planks", "Wood Planks", 2.0f, "blocks/planks.png");
         planks.setUsesCustomRenderer(true);
-        registry.registerBlock(planks, RubyDungBlockRenderer.ID_PLANKS);
+        blockRegistry.registerBlock("0000005", RubyDungBlockRenderer.ID_PLANKS, planks);
 
         VintageBlockDefinition sapling = new VintageBlockDefinition(
                 "rubydung:sapling", "Sapling", 0.0f, "blocks/sapling.png", false, false);
         sapling.setUsesCustomRenderer(true);
-        registry.registerBlock(sapling, RubyDungBlockRenderer.ID_SAPLING);
+        blockRegistry.registerBlock("0000006", RubyDungBlockRenderer.ID_SAPLING, sapling);
 
-        // New functional demonstration custom block
         VintageBlockDefinition rubyBlock = new VintageBlockDefinition(
                 "rubydung:ruby_block", "Ruby Block", 3.0f, "blocks/ruby_block.png", true, true);
         rubyBlock.setUsesCustomRenderer(true);
-        registry.registerBlock(rubyBlock, RubyDungBlockRenderer.ID_RUBY_BLOCK);
+        blockRegistry.registerBlock("0000007", RubyDungBlockRenderer.ID_RUBY_BLOCK, rubyBlock);
 
         VintageBlockDefinition bedrock = new VintageBlockDefinition(
                 "rubydung:bedrock", "Bedrock", -1.0f, "textures/bedrock.png", true, true);
         bedrock.setUsesCustomRenderer(true);
-        registry.registerBlock(bedrock, RubyDungBlockRenderer.ID_BEDROCK);
+        blockRegistry.registerBlock("0000001", RubyDungBlockRenderer.ID_BEDROCK, bedrock);
 
+        blockRegistry.registerAll(registry);
         registry.registerItem(new VintageItemDefinition("rubydung:pickaxe", "Pickaxe", 1));
         registry.registerItem(new VintageItemDefinition("rubydung:shovel", "Shovel", 1));
     }
@@ -356,6 +358,10 @@ public final class RubyDungMod implements VintageMod {
 
     public RubyDungBlockRenderer getBlockRenderer() {
         return blockRenderer;
+    }
+
+    public RubyDungBlockRegistry getBlockRegistry() {
+        return blockRegistry;
     }
 
     public RubyDungBedrockWorldStore getWorldStore() {
