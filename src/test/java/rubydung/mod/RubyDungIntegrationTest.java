@@ -204,6 +204,8 @@ public final class RubyDungIntegrationTest {
                 inventory, new RubyDungBlockRenderer(), drops), "breaking block with full inventory should succeed");
         check(world.getBlockId(4, 4, 4) == 0, "broken block should be removed");
         check(drops.size() == 1, "overflow block should become a dropped item entity");
+        check(inventory.countOf(RubyDungBlockRenderer.ID_RUBY_BLOCK) == 0,
+                "breaking a block must spawn an entity instead of adding it directly to inventory");
 
         byte[] encoded = drops.encode();
         RubyDungDroppedItemManager restored = new RubyDungDroppedItemManager();
@@ -220,6 +222,19 @@ public final class RubyDungIntegrationTest {
         restored.tick(world, player, inventory);
         check(restored.size() == 0 && inventory.countOf(RubyDungBlockRenderer.ID_RUBY_BLOCK) == 1,
                 "nearby player should pick up dropped item when inventory has room");
+
+        // Items despawn after five minutes of loaded simulation time (6000 ticks at 20 TPS).
+        RubyDungDroppedItemManager aging = new RubyDungDroppedItemManager();
+        aging.spawn(RubyDungBlockRenderer.ID_RUBY_BLOCK, 1, 8.5, 8.25, 8.5);
+        FakePlayer farFake = new FakePlayer();
+        farFake.x = 1.0f; farFake.y = 1.0f; farFake.z = 1.0f;
+        VintagePlayerAccess farPlayer = new VintagePlayerAccess(farFake);
+        for (int i = 0; i < RubyDungDroppedItemManager.DESPAWN_TICKS - 1; i++) {
+            aging.tick(world, farPlayer, inventory);
+        }
+        check(aging.size() == 1, "dropped item must remain before the five-minute loaded-time limit");
+        aging.tick(world, farPlayer, inventory);
+        check(aging.size() == 0, "dropped item must despawn at 6000 loaded ticks");
     }
 
     private static void testInventoryDataModel() throws IOException {
