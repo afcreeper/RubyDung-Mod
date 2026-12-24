@@ -18,7 +18,7 @@ import java.util.jar.JarFile;
  * Comprehensive headless integration test verifying:
  * 1. rubydung-mod-0.1.0.jar packaging (vintage.mod, LevelDB shaded, Vintage loader excluded).
  * 2. Mod discovery and loading from mods/Vintage/RubyDung-Mod.jar via VintageBootstrap.
- * 3. New Ruby Block (ID #7) registration, uniqueness, custom renderer cache, and spawn showcase.
+ * 3. Registered block IDs, custom renderer cache, and spawn showcase; Sun/day-night cycle.
  * 4. Real 36-slot RubyDungInventory data model, validation, stack ops, split/combine, and serialization.
  * 5. Inventory-connected block breaking/placing (no dupes, no empty-hand placement, bounds protection).
  * 6. InventoryScreen pause/click/split logic.
@@ -37,6 +37,7 @@ public final class RubyDungIntegrationTest {
         verifyPackaging(modJar);
         testInventoryDataModel();
         testBlockRegistry();
+        testSunCycle();
         testDroppedItemEntities();
 
         Path gameDir = Files.createTempDirectory("rubydung-integration-test");
@@ -220,6 +221,23 @@ public final class RubyDungIntegrationTest {
                 new VintageBlockDefinition("test:duplicate_slot", "Duplicate Slot", 1.0f, "test.png")));
         expectIllegal(() -> registry.registerBlock("12x4567",
                 new VintageBlockDefinition("test:bad", "Bad", 1.0f, "test.png")));
+    }
+
+    private static void testSunCycle() {
+        RubyDungSunRenderer sun = new RubyDungSunRenderer();
+        check(sun.getWorldTime() == 0L, "Sun cycle must start at tick zero");
+        check(Math.abs(sun.getDaylightFactor() - 0.12f) < 0.001f,
+                "Sunrise boundary should begin at ambient night brightness");
+        for (int i = 0; i < RubyDungSunRenderer.TICKS_PER_DAY / 4; i++) sun.tick();
+        check(!sun.isNight(), "The Sun should be above the horizon at midday");
+        check(Math.abs(sun.getDaylightFactor() - 1.0f) < 0.001f,
+                "Midday should have full daylight");
+        for (int i = 0; i < RubyDungSunRenderer.TICKS_PER_DAY / 2; i++) sun.tick();
+        check(sun.isNight(), "The Sun should be below the horizon at midnight");
+        check(sun.getDaylightFactor() < 0.13f,
+                "Midnight should use ambient night brightness");
+        sun.setWorldTime(RubyDungSunRenderer.TICKS_PER_DAY + 123L);
+        check(sun.getWorldTime() == 123L, "World time should wrap into one day");
     }
 
     private static void testDroppedItemEntities() throws IOException {
