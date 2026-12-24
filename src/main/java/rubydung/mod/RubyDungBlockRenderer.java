@@ -23,6 +23,7 @@ public final class RubyDungBlockRenderer {
     public static final int ID_PLANKS = 5;
     public static final int ID_SAPLING = 6;
     public static final int ID_RUBY_BLOCK = 7;
+    public static final int ID_BEDROCK = 8;
 
     private static final int GL_CURRENT_BIT = 0x00000001;
     private static final int GL_ENABLE_BIT = 0x00002000;
@@ -37,7 +38,8 @@ public final class RubyDungBlockRenderer {
         return blockId == ID_RUBY_BLOCK
                 || blockId == ID_COBBLESTONE
                 || blockId == ID_PLANKS
-                || blockId == ID_SAPLING;
+                || blockId == ID_SAPLING
+                || blockId == ID_BEDROCK;
     }
 
     /** Returns an ARGB preview swatch color for hotbar/inventory icons. */
@@ -50,6 +52,7 @@ public final class RubyDungBlockRenderer {
             case ID_PLANKS: return 0xFFB08452;
             case ID_SAPLING: return 0xFF3E9E47;
             case ID_RUBY_BLOCK: return 0xFFD11F4C;
+            case ID_BEDROCK: return 0xFF393B40;
             case 101: return 0xFF7EC8E3; // Pickaxe
             case 102: return 0xFFD9C096; // Shovel
             default: return 0xFFAAAAAA;
